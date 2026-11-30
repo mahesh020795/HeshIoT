@@ -1,9 +1,18 @@
 #include "SparkIoT.h"
+#include "ReliableCommand.h"
+
+namespace {
+bool reliableSegment(const char* value, size_t maximum) {
+  if (!value || !*value || strlen(value) > maximum) return false;
+  return strspn(value, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_") == strlen(value);
+}
+}
 
 // Spark IoT protocol paths. PubSubClient handles the MQTT transport.
 // spark/v1/{tenant_id}/{device_id}/telemetry/{signal_id}
 // spark/v1/{tenant_id}/{device_id}/command/#
 // spark/v1/{tenant_id}/{device_id}/ack/{signal_id}
+// The opt-in reliable mode uses command_v2 and ack_v2 instead.
 
 SparkIoTClient* SparkIoTClient::_activeClient = nullptr;
 SparkIoTClient SparkIoT;
@@ -36,6 +45,10 @@ bool SparkIoTClient::begin(
   const char* deviceId,
   const char* token
 ) {
+  if (_reliableCommands) {
+    setLastError("Reliable commands require an explicitly configured TLS network client.");
+    return false;
+  }
   _wifiSsid = wifiSsid;
   _wifiPassword = wifiPassword;
   _mqttHost = mqttHost;
@@ -66,6 +79,10 @@ bool SparkIoTClient::begin(
   const char* deviceId,
   const char* token
 ) {
+  if (_reliableCommands) {
+    setLastError("Reliable commands require distinct broker and application credentials.");
+    return false;
+  }
   return begin(networkClient, mqttHost, mqttPort, tenantId, deviceId, deviceId, token, token);
 }
 
@@ -79,6 +96,13 @@ bool SparkIoTClient::begin(
   const char* mqttPassword,
   const char* applicationToken
 ) {
+  // The caller of this external-transport overload is responsible for TLS.
+  if (_reliableCommands && (!reliableSegment(tenantId, 64) || !reliableSegment(deviceId, 64) ||
+      !reliableSegment(applicationToken, 96) || !mqttUsername || !*mqttUsername ||
+      !mqttPassword || !*mqttPassword || strcmp(mqttPassword, applicationToken) == 0)) {
+    setLastError("Invalid reliable command identity or credentials.");
+    return false;
+  }
   _wifiSsid = nullptr;
   _wifiPassword = nullptr;
   _mqttHost = mqttHost;
@@ -100,6 +124,7 @@ bool SparkIoTClient::begin(
 }
 
 void SparkIoTClient::run() {
+  if (!_networkClient) return;
 #if SPARKIOT_HAS_MANAGED_WIFI
   if (_managedWiFi && WiFi.status() != WL_CONNECTED) {
     connectWiFi();
@@ -123,6 +148,14 @@ bool SparkIoTClient::connected() {
 #else
   return _mqtt.connected();
 #endif
+}
+
+bool SparkIoTClient::enableReliableCommands(SparkIoTCommandClock clock, SparkIoTCommandReservation reserve) {
+  if (_networkClient) return false;
+  _reliableCommands = true;
+  _commandClock = clock;
+  _reserveCommand = reserve;
+  return _commandClock && _reserveCommand;
 }
 
 const char* SparkIoTClient::lastError() {
@@ -196,6 +229,10 @@ void SparkIoTClient::onCommand(const char* channel, SparkIoTCommandCallback call
 }
 
 bool SparkIoTClient::ack(const char* channel, bool value, const char* message) {
+  if (_reliableCommands && (!_activeReliableSignal || !channel ||
+      strcmp(channel, _activeReliableSignal) != 0 || value != _activeReliableValue)) {
+    return false;
+  }
   char escapedMessage[120];
   char valueJson[325];
   escapeJson(message, escapedMessage, sizeof(escapedMessage));
@@ -211,7 +248,7 @@ bool SparkIoTClient::ack(const char* channel, bool value, const char* message) {
     _activeCommandId[0] && _token ? _token : "",
     _activeCommandId[0] ? "\"" : ""
   );
-  return publishJson("ack", channel, valueJson, "");
+  return publishJson(_reliableCommands ? "ack_v2" : "ack", channel, valueJson, "");
 }
 
 bool SparkIoTClient::publishStatus(const char* status) {
@@ -248,14 +285,25 @@ bool SparkIoTClient::connectMqtt() {
   if (_mqtt.connected()) {
     return true;
   }
+  if (_reliableCommands && (!_commandClock || !_reserveCommand || _commandClock() < SparkIoTReliable::EarliestClock)) {
+    setLastError("Reliable commands require a synchronized clock and persistent reservations.");
+    return false;
+  }
 
   Serial.print("SparkIoT MQTT connecting to ");
   Serial.println(_mqttHost);
 
   if (_mqtt.connect(_deviceId, _mqttUsername, _mqttPassword)) {
     char commandTopic[160];
-    snprintf(commandTopic, sizeof(commandTopic), "spark/v1/%s/%s/command/#", _tenantId, _deviceId);
-    _mqtt.subscribe(commandTopic);
+    const int topicLength = snprintf(commandTopic, sizeof(commandTopic), "spark/v1/%s/%s/%s/#",
+                                    _tenantId, _deviceId, _reliableCommands ? "command_v2" : "command");
+    if (_reliableCommands && (topicLength < 0 || static_cast<size_t>(topicLength) >= sizeof(commandTopic) ||
+                             !_mqtt.subscribe(commandTopic))) {
+      _mqtt.disconnect();
+      setLastError("Could not subscribe to reliable commands.");
+      return false;
+    }
+    if (!_reliableCommands) _mqtt.subscribe(commandTopic);
     _lastMqttState = _mqtt.state();
     setLastError("OK");
     Serial.print("SparkIoT MQTT subscribed: ");
@@ -284,7 +332,7 @@ bool SparkIoTClient::publishJson(const char* kind, const char* channel, const ch
   char payload[360];
   buildTopic(topic, sizeof(topic), kind, channel);
 
-  if (strcmp(kind, "ack") == 0 || strcmp(kind, "status") == 0) {
+  if (strcmp(kind, "ack") == 0 || strcmp(kind, "ack_v2") == 0 || strcmp(kind, "status") == 0) {
     snprintf(payload, sizeof(payload), "%s", valueJson);
   } else if (unit && strlen(unit) > 0) {
     snprintf(payload, sizeof(payload), "{\"token\":\"%s\",\"value\":%s,\"unit\":\"%s\"}", _token, valueJson, unit);
@@ -316,6 +364,10 @@ void SparkIoTClient::setLastError(const char* message) {
 }
 
 void SparkIoTClient::handleMessage(char* topic, byte* payload, unsigned int length) {
+  if (_reliableCommands) {
+    handleReliableMessage(topic, reinterpret_cast<const char*>(payload), length);
+    return;
+  }
   char payloadText[260];
   const unsigned int copyLength = min(length, (unsigned int)(sizeof(payloadText) - 1));
   memcpy(payloadText, payload, copyLength);
@@ -346,6 +398,42 @@ void SparkIoTClient::handleMessage(char* topic, byte* payload, unsigned int leng
     }
   }
   _activeCommandId[0] = '\0';
+}
+
+void SparkIoTClient::handleReliableMessage(const char* topic, const char* payload, unsigned int length) {
+  if (!_commandClock || !_reserveCommand) return;
+  const uint64_t now = _commandClock();
+  SparkIoTReliable::Command command{};
+  if (!SparkIoTReliable::parse(payload, length, now, command)) return;
+
+  for (uint8_t index = 0; index < _handlerCount; ++index) {
+    const auto& handler = _handlers[index];
+    const char* signal = handler.channel;
+    if (!signal || signal[0] != 'S' || !handler.callback) continue;
+    const size_t signalLength = strlen(signal);
+    if ((signalLength != 2 && signalLength != 3) || signal[1] < '0' || signal[1] > '9' ||
+        (signalLength == 3 && (signal[1] == '0' || signal[2] < '0' || signal[2] > '9')) ||
+        atoi(signal + 1) > 63) continue;
+    char expected[180];
+    buildTopic(expected, sizeof(expected), "command_v2", signal);
+    if (strlen(expected) >= sizeof(expected) - 1 || strcmp(topic, expected) != 0) continue;
+    if (!_reserveCommand(command.id, command.expiresAt, now)) return;
+    // NVS writes can block. Recheck the clock after the durable reservation,
+    // without releasing the ID if it has expired in the meantime.
+    const uint64_t beforeCallback = _commandClock();
+    if (beforeCallback < now || beforeCallback >= command.expiresAt) return;
+
+    char payloadText[193];
+    memcpy(payloadText, payload, length);
+    payloadText[length] = '\0';
+    memcpy(_activeCommandId, command.id, sizeof(_activeCommandId));
+    _activeReliableSignal = signal;
+    _activeReliableValue = command.value;
+    handler.callback(signal, command.value, payloadText);
+    _activeReliableSignal = nullptr;
+    _activeCommandId[0] = '\0';
+    return;
+  }
 }
 
 const char* SparkIoTClient::extractChannel(char* topic) {

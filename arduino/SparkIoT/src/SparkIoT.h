@@ -16,6 +16,8 @@
 #endif
 
 typedef void (*SparkIoTCommandCallback)(const char* channel, bool value, const char* payload);
+typedef uint64_t (*SparkIoTCommandClock)();
+typedef bool (*SparkIoTCommandReservation)(const char* id, uint64_t expiresAt, uint64_t now);
 
 class SparkIoTClient {
 public:
@@ -38,6 +40,10 @@ public:
   bool begin(Client& networkClient, const char* mqttHost, uint16_t mqttPort,
              const char* tenantId, const char* deviceId, const char* mqttUsername,
              const char* mqttPassword, const char* applicationToken);
+
+  // Before begin(): opt in to command_v2 only. Supply a synchronized UTC
+  // clock and a reservation that persists the ID before returning true.
+  bool enableReliableCommands(SparkIoTCommandClock clock, SparkIoTCommandReservation reserve);
 
   void run();
   bool connected();
@@ -90,6 +96,11 @@ private:
   const char* _lastError;
   int _lastMqttState;
   char _activeCommandId[33] = {};
+  const char* _activeReliableSignal = nullptr;
+  bool _activeReliableValue = false;
+  bool _reliableCommands = false;
+  SparkIoTCommandClock _commandClock = nullptr;
+  SparkIoTCommandReservation _reserveCommand = nullptr;
 
   unsigned long _lastReconnectAttempt;
 
@@ -99,6 +110,7 @@ private:
   bool publishJson(const char* kind, const char* channel, const char* valueJson, const char* unit = "");
   void buildTopic(char* output, size_t outputSize, const char* kind, const char* channel);
   void handleMessage(char* topic, byte* payload, unsigned int length);
+  void handleReliableMessage(const char* topic, const char* payload, unsigned int length);
   const char* extractChannel(char* topic);
   bool parseBoolPayload(const char* payload);
   void escapeJson(const char* input, char* output, size_t outputSize);
