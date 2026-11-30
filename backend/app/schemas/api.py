@@ -137,6 +137,7 @@ class DeviceResponse(BaseModel):
     token: str | None = None
     telemetry_topic: str
     command_topic: str
+    command_delivery: Literal["legacy", "reliable"] = "legacy"
 
 
 class DashboardUpdate(BaseModel):

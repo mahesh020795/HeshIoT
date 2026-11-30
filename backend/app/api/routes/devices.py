@@ -1,23 +1,30 @@
 from datetime import UTC, datetime
+import re
+from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import hash_secret, issue_device_secret
-from app.models.domain import CommandLog, Device, Project, Telemetry, User
+from app.models.domain import CommandIntent, CommandLog, Device, Project, Telemetry, User
 from app.schemas.api import CommandRequest, DeviceCreate, DeviceResponse, DeviceUpdate, StatusResponse
 from app.services.mqtt import command_topic, publish_command, telemetry_topic
+from app.services.command_policy import authorize_target, enrolled_targets
+from app.services.command_queue import enqueue
 from app.services.plans import PlanLimitError, assert_can_create_device
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 
 
 def _device_response(device: Device, token: str | None = None) -> DeviceResponse:
-    return DeviceResponse(id=device.id, project_id=device.project_id, name=device.name, board=device.board, is_online=device.is_online, last_seen_at=device.last_seen_at, token=token, telemetry_topic=telemetry_topic(device.tenant_id, device.id, "{signal_id}"), command_topic=command_topic(device.tenant_id, device.id, "{signal_id}"))
+    reliable = device.id in enrolled_targets(get_settings())
+    topic = f"spark/v1/{device.tenant_id}/{device.id}/command_v2/{{signal_id}}" if reliable else command_topic(device.tenant_id, device.id, "{signal_id}")
+    return DeviceResponse(id=device.id, project_id=device.project_id, name=device.name, board=device.board, is_online=device.is_online, last_seen_at=device.last_seen_at, token=token, telemetry_topic=telemetry_topic(device.tenant_id, device.id, "{signal_id}"), command_topic=topic, command_delivery="reliable" if reliable else "legacy")
 
 
 @router.get("", response_model=list[DeviceResponse])
@@ -82,10 +89,31 @@ def regenerate_token(device_id: str, user: User = Depends(current_user), db: Ses
 
 
 @router.post("/{device_id}/commands", status_code=202)
-def send_command(device_id: str, payload: CommandRequest, user: User = Depends(current_user), db: Session = Depends(get_db), track_ack: bool = False):
+def send_command(device_id: str, payload: CommandRequest, user: User = Depends(current_user), db: Session = Depends(get_db), track_ack: bool = False,
+                 idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None):
     device = db.get(Device, device_id)
     if not device or device.tenant_id != user.tenant_id or not device.is_active:
         raise HTTPException(status_code=404, detail="Device not found")
+    settings = get_settings()
+    if device.id in enrolled_targets(settings):
+        if not idempotency_key or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", idempotency_key):
+            raise HTTPException(status_code=400, detail="Reliable commands require a valid Idempotency-Key")
+        try:
+            authorize_target(db, settings, tenant_id=user.tenant_id, project_id=device.project_id,
+                             device_id=device.id, signal_id=payload.signal_id, value=payload.value)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        try:
+            row = enqueue(db, tenant_id=user.tenant_id, project_id=device.project_id, device_id=device.id,
+                          signal_id=payload.signal_id, value=payload.value, request_key=idempotency_key,
+                          actor_id=user.id)
+            db.commit()
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"command_id": row.id, "status": row.status,
+                "topic": f"spark/v1/{row.tenant_id}/{row.device_id}/command_v2/{row.signal_id}",
+                "delivery": "reliable"}
     command_id = uuid4().hex if track_ack else None
     tracked_log = None
     if command_id:
@@ -131,7 +159,7 @@ def command_logs(device_id: str, user: User = Depends(current_user), db: Session
         .order_by(CommandLog.created_at.desc())
         .limit(40)
     ).all()
-    return [
+    entries = [
         {
             "id": item.id,
             "device_id": item.device_id,
@@ -143,3 +171,11 @@ def command_logs(device_id: str, user: User = Depends(current_user), db: Session
         }
         for item in logs
     ]
+    intents = db.scalars(select(CommandIntent).where(
+        CommandIntent.tenant_id == user.tenant_id, CommandIntent.device_id == device_id
+    ).order_by(CommandIntent.created_at.desc()).limit(40)).all()
+    entries.extend({"id": item.id, "command_id": item.id, "device_id": item.device_id,
+                    "signal_id": item.signal_id, "value": item.value, "status": item.status,
+                    "delivery": "reliable", "created_at": item.created_at, "expires_at": item.expires_at}
+                   for item in intents)
+    return sorted(entries, key=lambda entry: entry["created_at"].isoformat(), reverse=True)[:40]

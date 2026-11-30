@@ -1,0 +1,46 @@
+# Overlay only compose.mqtt-bench.yml in the isolated Phase 2B software bench.
+x-reliable-environment: &reliable
+  ENVIRONMENT: local
+  DATABASE_URL: postgresql+psycopg://bench:disposable-local-bench@postgres:5432/bench
+  EXPOSE_DEV_EMAIL_TOKENS: "false"
+  MQTT_HOST: broker
+  MQTT_PORT: "8883"
+  MQTT_TLS: "true"
+  MQTT_CA_FILE: /run/bench-ca.pem
+  RELIABLE_COMMANDS_ENABLED: "true"
+  RELIABLE_COMMAND_TARGETS: ${RELIABLE_COMMAND_TARGETS:?Explicit simulator device and Signal required}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: disposable-local-bench
+      POSTGRES_DB: bench
+    ports: ["127.0.0.1:15488:5432"]
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bench", "-d", "bench"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  api:
+    environment: *reliable
+    depends_on:
+      broker:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker.main"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    env_file: ./.superpowers/mqtt-bench/private/app.env
+    environment: *reliable
+    volumes:
+      - ./.superpowers/mqtt-bench/ca.pem:/run/bench-ca.pem:ro
+    depends_on:
+      api:
+        condition: service_healthy

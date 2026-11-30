@@ -34,3 +34,10 @@ def test_service_roles_have_disjoint_publish_and_receive_permissions():
 def test_explicit_lan_bind_rejects_non_private_interfaces(address):
     with pytest.raises(ValueError):
         bench.private_lan_ip(address)
+
+
+def test_reliable_device_role_cannot_receive_legacy_commands_or_send_legacy_acks():
+    policy = bench.device_policy("tenant-a", "board-a", reliable=True)
+    assert ("subscribeLiteral", "spark/v1/tenant-a/board-a/command_v2/#") in policy
+    assert ("publishClientSend", "spark/v1/tenant-a/board-a/ack_v2/+") in policy
+    assert all("/command/" not in topic and "/ack/" not in topic for _, topic in policy)

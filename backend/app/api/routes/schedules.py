@@ -3,11 +3,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.models.domain import Device, Project, Schedule, User
 from app.schemas.api import ScheduleCreate, ScheduleResponse, StatusResponse
 from app.services.plans import PlanLimitError, assert_automation_capacity
 from app.services.schedules import unwrap_command_value
+from app.services.command_policy import authorize_target, enrolled_targets
 
 router = APIRouter(prefix="/schedules", tags=["schedules"])
 
@@ -40,6 +42,13 @@ def create_schedule(payload: ScheduleCreate, user: User = Depends(current_user),
     device = db.get(Device, payload.device_id)
     if not device or device.tenant_id != user.tenant_id or device.project_id != project.id or not device.is_active:
         raise HTTPException(status_code=404, detail="Device not found")
+    settings = get_settings()
+    if device.id in enrolled_targets(settings):
+        try:
+            authorize_target(db, settings, tenant_id=user.tenant_id, project_id=project.id,
+                             device_id=device.id, signal_id=payload.signal_id, value=payload.value)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
         assert_automation_capacity(db, user.tenant_id, int(payload.is_active))
     except PlanLimitError as exc:

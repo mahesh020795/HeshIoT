@@ -7,10 +7,13 @@ from sqlalchemy import delete, select
 
 from app.core.database import SessionLocal, init_db
 from app.core.config import get_settings
-from app.models.domain import Telemetry, Tenant
+from app.models.domain import CommandIntent, Telemetry, Tenant
 from app.services.plans import get_plan
 from app.services.alert_delivery import run_alert_deliveries_once
 from app.services.schedules import run_due_schedules_once
+from app.services.command_policy import authorize_dispatch, require_local_transport
+from app.services.command_queue import DISPATCH_LEASE, dispatch_once, utc
+from app.services.mqtt_reliable import publish_reliable
 
 
 def retention_once() -> int:
@@ -33,6 +36,9 @@ def run_forever() -> None:
     get_settings().assert_safe_runtime()
     init_db()
     Thread(target=_delivery_loop, name="alert-delivery", daemon=True).start()
+    if get_settings().reliable_commands_enabled:
+        require_local_transport(get_settings())
+        Thread(target=_command_loop, name="reliable-commands", daemon=True).start()
     while True:
         retention_once()
         db = SessionLocal()
@@ -41,6 +47,28 @@ def run_forever() -> None:
         finally:
             db.close()
         time.sleep(60)
+
+
+def _command_loop() -> None:
+    settings = get_settings()
+
+    def recheck(ident):
+        # A separate transaction sees revocation that occurred while MQTT connected.
+        with SessionLocal() as db:
+            row = db.get(CommandIntent, ident)
+            return bool(row and row.status == "dispatching" and row.claimed_at
+                        and datetime.now(UTC) < utc(row.claimed_at) + DISPATCH_LEASE
+                        and authorize_dispatch(db, settings, row))
+
+    while True:
+        try:
+            with SessionLocal() as db:
+                run_due_schedules_once(db, reliable_only=True)
+                dispatch_once(db, lambda row: publish_reliable(settings, row, recheck=lambda: recheck(row.id)),
+                              lambda row: authorize_dispatch(db, settings, row))
+        except Exception:
+            logging.getLogger(__name__).warning("Reliable command worker pass failed")
+        time.sleep(1)
 
 
 def _delivery_loop() -> None:

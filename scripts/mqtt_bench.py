@@ -29,26 +29,28 @@ def segment(value):
     return value
 
 
-def device_policy(tenant, device):
+def device_policy(tenant, device, *, reliable=False):
     prefix = f"spark/v1/{segment(tenant)}/{segment(device)}"
+    ack, command = ("ack_v2", "command_v2") if reliable else ("ack", "command")
     return [
-        *(("publishClientSend", f"{prefix}/{kind}/+") for kind in ("telemetry", "status", "ack")),
+        *(("publishClientSend", f"{prefix}/{kind}/+") for kind in ("telemetry", "status", ack)),
         # Existing Arduino client subscribes to this exact filter; delivery
         # is separately limited to a single Signal topic level.
-        ("subscribeLiteral", f"{prefix}/command/#"),
-        ("publishClientReceive", f"{prefix}/command/+"),
+        ("subscribeLiteral", f"{prefix}/{command}/#"),
+        ("publishClientReceive", f"{prefix}/{command}/+"),
     ]
 
 
-def service_policy(role):
+def service_policy(role, *, reliable=False):
     prefix = "spark/v1/+/+/"
     if role == "sender":
-        return [("publishClientSend", prefix + "command/+")]
+        kinds = ("command", "command_v2") if reliable else ("command",)
+        return [("publishClientSend", f"{prefix}{kind}/+") for kind in kinds]
     if role != "bridge":
         raise ValueError("Unknown service role")
     return [
         (operation, prefix + kind + "/+")
-        for kind in ("telemetry", "status", "ack")
+        for kind in (("telemetry", "status", "ack", "ack_v2") if reliable else ("telemetry", "status", "ack"))
         for operation in ("subscribeLiteral", "publishClientReceive")
     ]
 
@@ -270,7 +272,10 @@ def main():
     device = actions.add_parser("device")
     device.add_argument("tenant")
     device.add_argument("device")
-    actions.add_parser("service").add_argument("role", choices=["bridge", "sender"])
+    device.add_argument("--reliable", action="store_true")
+    service = actions.add_parser("service")
+    service.add_argument("role", choices=["bridge", "sender"])
+    service.add_argument("--reliable", action="store_true")
     actions.add_parser("app-env")
     start = actions.add_parser("start")
     start.add_argument("--with-api", action="store_true")
@@ -292,9 +297,9 @@ def main():
             return
         with admin_client(args.host, args.port) as send:
             if args.action == "device":
-                path = provision(send, args.device, device_policy(args.tenant, args.device), args.device)
+                path = provision(send, args.device, device_policy(args.tenant, args.device, reliable=args.reliable), args.device)
             elif args.action == "service":
-                path = provision(send, f"svc-{args.role}", service_policy(args.role))
+                path = provision(send, f"svc-{args.role}", service_policy(args.role, reliable=args.reliable))
             elif args.action == "rotate":
                 path = rotate(send, args.name)
             else:

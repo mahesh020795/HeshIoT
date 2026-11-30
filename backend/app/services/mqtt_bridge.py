@@ -13,6 +13,8 @@ from app.core.security import verify_secret
 from app.models.domain import CommandLog, Device
 from app.schemas.api import TelemetryIngestRequest
 from app.services.mqtt import configure_mqtt_transport, parse_topic
+from app.services.command_policy import enrolled_targets, require_local_transport
+from app.services.command_queue import acknowledge
 from app.services.realtime import hub
 from app.services.telemetry import ingest
 
@@ -121,9 +123,12 @@ class MqttIngestionBridge:
 
     def _on_connect(self, client: mqtt.Client, _userdata: Any, _flags: Any, reason_code: Any, _properties: Any) -> None:
         if is_successful_connect(reason_code):
-            for topic in MQTT_SUBSCRIPTIONS:
+            topics = MQTT_SUBSCRIPTIONS
+            if self.settings.reliable_commands_enabled:
+                topics = (*topics, "spark/v1/+/+/ack_v2/+")
+            for topic in topics:
                 client.subscribe(topic, qos=1)
-            logger.info("MQTT bridge subscribed to %s", ", ".join(MQTT_SUBSCRIPTIONS))
+            logger.info("MQTT bridge requested configured telemetry and ACK subscriptions")
         else:
             logger.warning("MQTT bridge connection rejected: %s", reason_code)
 
@@ -136,12 +141,18 @@ class MqttIngestionBridge:
             elif topic_parts["kind"] == "ack":
                 event = self._record_ack(topic_parts, message.payload)
                 event_type = "command_ack"
+            elif topic_parts["kind"] == "ack_v2" and not message.retain:
+                require_local_transport(self.settings)
+                if topic_parts["signal_id"] not in enrolled_targets(self.settings).get(topic_parts["device_id"], set()):
+                    return
+                self._record_reliable_ack(topic_parts, message.payload)
+                return  # Durable status is read via the scoped command-log API.
             else:
                 return
             future = asyncio.run_coroutine_threadsafe(hub.publish(topic_parts["tenant_id"], {"type": event_type, "payload": event}, event.get("project_id")), self.loop)
             future.add_done_callback(self._log_publish_error)
         except Exception as exc:  # noqa: BLE001 - broker callbacks must never crash the MQTT loop
-            logger.warning("MQTT message rejected from %s: %s", message.topic, exc)
+            logger.warning("MQTT message rejected (%s)", type(exc).__name__)
 
     @staticmethod
     def _record_telemetry(topic_parts: dict[str, str], payload: bytes) -> dict[str, Any]:
@@ -149,6 +160,23 @@ class MqttIngestionBridge:
         with SessionLocal() as db:
             record = ingest(db, topic_parts["tenant_id"], request)
             return telemetry_event_payload(record)
+
+    @staticmethod
+    def _record_reliable_ack(topic_parts: dict[str, str], payload: bytes) -> None:
+        body = json.loads(payload)
+        if not isinstance(body, dict) or body.get("status") != "ok" or type(body.get("value")) is not bool:
+            raise ValueError("Invalid reliable ACK")
+        token, command_id = body.get("token"), body.get("command_id")
+        if not isinstance(token, str) or not isinstance(command_id, str) or len(command_id) != 32:
+            raise ValueError("Uncorrelated reliable ACK")
+        with SessionLocal() as db:
+            device = db.get(Device, topic_parts["device_id"])
+            if (not device or not device.is_active or device.tenant_id != topic_parts["tenant_id"]
+                    or not verify_secret(token, device.secret_hash)):
+                raise ValueError("Rejected reliable ACK identity")
+            if acknowledge(db, tenant_id=device.tenant_id, device_id=device.id,
+                           signal_id=topic_parts["signal_id"], command_id=command_id, value=body["value"]):
+                db.commit()
 
     @staticmethod
     def _record_ack(topic_parts: dict[str, str], payload: bytes) -> dict[str, Any]:

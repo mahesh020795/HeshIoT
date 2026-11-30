@@ -6,6 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.domain import CommandLog, Device, Schedule
+from app.core.config import get_settings
+from app.services.command_policy import authorize_target, enrolled_targets
+from app.services.command_queue import enqueue
 from app.services.mqtt import publish_command
 
 
@@ -50,12 +53,35 @@ def due_occurrence_key(schedule: Schedule, now: datetime | None = None) -> str |
     return f"sched:{schedule.id[:8]}:{occurrence}"
 
 
-def run_due_schedules_once(db: Session, now: datetime | None = None) -> int:
+def run_due_schedules_once(db: Session, now: datetime | None = None, *, reliable_only: bool = False) -> int:
     executed = 0
+    now = now or datetime.now(UTC)
+    settings = get_settings()
+    enrolled = enrolled_targets(settings)
     schedules = db.scalars(select(Schedule).where(Schedule.is_active)).all()
     for schedule in schedules:
+        if (schedule.device_id in enrolled) != reliable_only:
+            continue
         key = due_occurrence_key(schedule, now)
         if not key:
+            continue
+        if reliable_only:
+            # Bound the occurrence to the first half of the scheduled minute.
+            # Do not catch up or replay a wall-clock minute repeated during DST.
+            if now.second >= 30:
+                continue
+            command_value = unwrap_command_value(schedule.command_value)
+            try:
+                authorize_target(db, settings, tenant_id=schedule.tenant_id, project_id=schedule.project_id,
+                                 device_id=schedule.device_id, signal_id=schedule.signal_id, value=command_value)
+                slot = localize_schedule_time(schedule, now).strftime("%Y%m%d%H%M")
+                enqueue(db, tenant_id=schedule.tenant_id, project_id=schedule.project_id,
+                        device_id=schedule.device_id, signal_id=schedule.signal_id, value=command_value,
+                        request_key=f"{schedule.id}:{slot}", source="schedule", schedule_id=schedule.id,
+                        now=now.replace(second=0, microsecond=0))
+                executed += 1
+            except ValueError:
+                continue
             continue
         existing = db.scalar(select(CommandLog).where(CommandLog.tenant_id == schedule.tenant_id, CommandLog.status == key))
         if existing:

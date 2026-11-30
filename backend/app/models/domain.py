@@ -262,3 +262,33 @@ class CommandLog(Base):
     value: Mapped[dict] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(40), default="queued")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CommandIntent(Base):
+    """Additive reliable-command record; legacy logs never become queue work."""
+
+    __tablename__ = "command_intents"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "source", "request_key", name="uq_command_intents_request"),
+        Index("ix_command_intents_dispatch", "status", "expires_at", "created_at"),
+        Index("ix_command_intents_device_history", "tenant_id", "device_id", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid4().hex)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), nullable=False)
+    device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id"), nullable=False)
+    signal_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    value: Mapped[object] = mapped_column(JSON, nullable=False)
+    source: Mapped[str] = mapped_column(String(12), nullable=False)
+    request_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Attribution must be retained even if a schedule or account is removed.
+    schedule_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    broker_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

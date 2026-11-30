@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     mqtt_tls: bool = False
     mqtt_ca_file: str = ""
     mqtt_consumer_enabled: bool = True
+    reliable_commands_enabled: bool = False
+    reliable_command_targets: str = ""
     vapid_private_key: str = ""
     vapid_public_key: str = ""
     vapid_subject: str = "mailto:admin@rectronx.local"

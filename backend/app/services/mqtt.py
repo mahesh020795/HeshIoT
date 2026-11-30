@@ -20,7 +20,7 @@ def parse_topic(topic: str) -> dict[str, str]:
     if len(parts) != 6 or parts[0] != "spark" or parts[1] != "v1":
         raise ValueError("Invalid Spark IoT topic")
     _, version, tenant_id, device_id, kind, signal_id = parts
-    if kind not in {"telemetry", "command", "ack", "status"}:
+    if kind not in {"telemetry", "command", "ack", "status", "command_v2", "ack_v2"}:
         raise ValueError("Invalid Spark IoT topic kind")
     return {"version": version, "tenant_id": tenant_id, "device_id": device_id, "kind": kind, "signal_id": canonical_signal_id(signal_id)}
 
