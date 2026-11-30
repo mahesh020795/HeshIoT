@@ -124,23 +124,13 @@ bash scripts/deploy_vps.sh
 
 ### One-time SSH key setup
 
-Create a dedicated deploy key on the VPS:
-
-```bash
-ssh-keygen -t ed25519 -C "github-actions-spark-iot" -f ~/.ssh/spark_iot_github_actions -N ""
-cat ~/.ssh/spark_iot_github_actions.pub >> ~/.ssh/authorized_keys
-chmod 700 ~/.ssh
-chmod 600 ~/.ssh/authorized_keys
-cat ~/.ssh/spark_iot_github_actions
-```
-
-Copy the private key output into GitHub secret `VPS_SSH_KEY`.
+No SSH keys should be created or configured for Phase 1. A future approved setup must define a dedicated, least-privilege identity and securely pin the host key. Do not print private keys or transfer them through chat, logs, or public tickets.
 
 ### Historical: migration from ZIP-based deployments
 
 If the VPS currently contains a non-git `~/spark-iot` folder from ZIP deployment, `scripts/deploy_vps.sh` safely backs it up and preserves its `.env` before cloning from GitHub.
 
-After GitHub secrets are configured, push any commit to `main` or run `deploy-vps` manually from GitHub Actions.
+Pushing to `main` must not trigger deployment. The disabled workflow remains outside Phase 1.
 
 ### Production environment values
 

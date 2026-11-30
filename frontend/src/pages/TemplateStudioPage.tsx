@@ -44,7 +44,7 @@ const widgetLibraryGroups = [
   { title: "Output widgets", kind: "Output", caption: "Display telemetry, media and board status", types: ["gauge", "meter", "value", "tank_level", "flood_level", "threshold_monitor", "led", "chart", "gps", "camera", "serial_lcd", "battery", "signal"] }
 ] as const;
 const PRO_WIDGET_LIMIT = 30;
-const PUBLIC_MQTT_HOST = import.meta.env.VITE_MQTT_HOST ?? "mqtt.rectronx.com";
+const PUBLIC_MQTT_HOST = import.meta.env.VITE_MQTT_HOST || "broker.example.invalid";
 const configuredMqttPort = Number(import.meta.env.VITE_MQTT_PORT ?? 1883);
 const PUBLIC_MQTT_PORT = Number.isInteger(configuredMqttPort) && configuredMqttPort >= 1 && configuredMqttPort <= 65535
   ? configuredMqttPort

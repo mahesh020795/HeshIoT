@@ -42,6 +42,8 @@ docker compose ps
 
 Database, cache and MQTT ports are private to Compose; demo seeding is opt-in. Do not run a second stack on the same host ports. For separate local checks run pytest from `backend/` and again from the repository root for repository contracts, and run `pnpm install --frozen-lockfile`, `pnpm test` and `pnpm build` from `frontend/`. See [architecture](ARCHITECTURE.md), [security](SECURITY.md), and [engineering instructions](AGENTS.md).
 
+Generated sketches use a non-routable broker placeholder by default. Do not flash demo credentials or use historical public-broker examples. Physical board verification needs an explicitly configured, isolated test broker and known-safe hardware.
+
 The frontend currently starts without login and shows the Smart Irrigation dashboard first.
 The Docker frontend image serves the built React app with Nginx. Vite dev server is not used in the production Compose stack.
 

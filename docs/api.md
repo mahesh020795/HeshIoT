@@ -29,21 +29,23 @@ Main resources:
 
 `GET /api/v1/tenant/usage` returns the active account plan plus current usage. The official catalog is Free, Plus, Pro, Max and Enterprise. The response includes user/device/project counts, monthly price, message quota, automation limit, widget limit, retention window, feature list, widget groups and support level.
 
-New signups currently default to the Pro plan for MVP hardware testing. Legacy `starter` tenants are mapped to Plus so old demo data continues to work.
+New signups default to the Free plan. See the server's usage response for effective caps; catalog copy does not establish feature availability.
+
+## Session refresh
+
+`POST /api/v1/auth/refresh` takes JSON `{"refresh_token":"<refresh token>"}` in the request body. Do not pass refresh credentials in a URL.
 
 ## Realtime WebSocket
 
-Dashboards connect to `GET /api/v1/realtime/ws?token={access_token}&project_id={project_id}`. The server validates the access token, confirms the project belongs to the authenticated tenant, then subscribes the browser only to telemetry events for that project.
+Dashboards connect to `/api/v1/realtime/ws?project_id={project_id}` and offer WebSocket subprotocols `heshiot.v1` and `auth.<access token>`. The server selects `heshiot.v1`, validates the origin and active session, checks ownership, and periodically revalidates the project scope. Do not put the token in the URL or log the credential-bearing offer header.
 
-## Demo Template Studio Persistence
+## Demo Template Studio
 
 The no-login MVP uses demo endpoints so the web dashboard can be tested before full auth is enabled:
 
 - `GET /api/v1/demo/templates` lists the three persisted Starter templates.
 - `GET /api/v1/demo/templates/{template_id}` loads one template.
-- `PUT /api/v1/demo/templates/{template_id}` saves template name, board, description, signals (the `signals` payload field), notification rules, and dashboard widget JSON.
-
-The save payload includes `revision`. If the server revision has changed, the API returns `409` with `stale_template_revision`; the frontend should refresh before saving again.
+- `PUT /api/v1/demo/templates/{template_id}` echoes a draft. It does not persist changes to shared demo data. Use the authenticated endpoints for durable saves.
 
 Errors use HTTP status codes and stable detail codes for plan limits, stale dashboard revisions, and stale template revisions.
 

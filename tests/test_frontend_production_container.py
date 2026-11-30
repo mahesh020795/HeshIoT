@@ -43,7 +43,7 @@ def test_compose_limits_development_frontend_to_loopback():
     assert "frontend:" in compose
     assert '"127.0.0.1:5173:80"' in compose
     assert "VITE_API_BASE: ${VITE_API_BASE:-/api/v1}" in compose
-    assert "VITE_MQTT_HOST: ${VITE_MQTT_HOST:-mqtt.rectronx.com}" in compose
+    assert "VITE_MQTT_HOST: ${VITE_MQTT_HOST:-broker.example.invalid}" in compose
     assert "VITE_MQTT_PORT: ${VITE_MQTT_PORT:-1883}" in compose
 
 

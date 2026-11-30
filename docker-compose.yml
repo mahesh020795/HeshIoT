@@ -71,7 +71,7 @@ services:
       context: ./frontend
       args:
         VITE_API_BASE: ${VITE_API_BASE:-/api/v1}
-        VITE_MQTT_HOST: ${VITE_MQTT_HOST:-mqtt.rectronx.com}
+        VITE_MQTT_HOST: ${VITE_MQTT_HOST:-broker.example.invalid}
         VITE_MQTT_PORT: ${VITE_MQTT_PORT:-1883}
         VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png}
         VITE_MAP_ATTRIBUTION: ${VITE_MAP_ATTRIBUTION:-OpenStreetMap contributors}

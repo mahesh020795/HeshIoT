@@ -29,9 +29,13 @@ jobs:
       - name: Install backend
         run: pip install -e "backend[dev]"
       - name: Backend tests
-        run: pytest backend/tests
-      - name: Release safeguards tests
-        run: pytest tests/test_release_safeguards.py
+        run: python -m pytest tests
+        working-directory: backend
+      - name: Repository and Compose checks
+        run: |
+          cp .env.example .env
+          docker compose version
+          python -m pytest tests
       - name: Install frontend
         run: pnpm install --frozen-lockfile
         working-directory: frontend

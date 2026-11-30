@@ -25,6 +25,7 @@ def test_local_compose_exposes_only_loopback_web_ports():
         assert services[name].get("ports")
         assert all(port["host_ip"] == "127.0.0.1" for port in services[name]["ports"])
     assert str(services["api"]["environment"]["EXPOSE_DEV_EMAIL_TOKENS"]).lower() == "false"
+    assert services["frontend"]["build"]["args"]["VITE_MQTT_HOST"] == "broker.example.invalid"
 
 
 def test_production_compose_keeps_services_behind_local_https_proxy():
