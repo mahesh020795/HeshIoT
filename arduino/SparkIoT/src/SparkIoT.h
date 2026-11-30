@@ -33,6 +33,12 @@ public:
 
   bool begin(Client& networkClient, const char* mqttHost, uint16_t mqttPort, const char* tenantId, const char* deviceId, const char* token);
 
+  // The caller must configure the transport to verify TLS. Keep broker login
+  // separate from the application token carried by telemetry and replies.
+  bool begin(Client& networkClient, const char* mqttHost, uint16_t mqttPort,
+             const char* tenantId, const char* deviceId, const char* mqttUsername,
+             const char* mqttPassword, const char* applicationToken);
+
   void run();
   bool connected();
 
@@ -78,6 +84,8 @@ private:
   uint16_t _mqttPort;
   const char* _tenantId;
   const char* _deviceId;
+  const char* _mqttUsername;
+  const char* _mqttPassword;
   const char* _token;
   const char* _lastError;
   int _lastMqttState;

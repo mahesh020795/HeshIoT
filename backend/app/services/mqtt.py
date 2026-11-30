@@ -3,7 +3,7 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.signal_ids import canonical_signal_id
 
 
@@ -25,13 +25,18 @@ def parse_topic(topic: str) -> dict[str, str]:
     return {"version": version, "tenant_id": tenant_id, "device_id": device_id, "kind": kind, "signal_id": canonical_signal_id(signal_id)}
 
 
+def configure_mqtt_transport(client: mqtt.Client, settings: Settings, *, command: bool = False) -> None:
+    username, password = settings.mqtt_credentials(command=command)
+    if settings.mqtt_tls:
+        client.tls_set(ca_certs=settings.mqtt_ca_file or None)
+    if username:
+        client.username_pw_set(username, password)
+
+
 def publish_command(tenant_id: str, device_id: str, signal_id: str, value: Any, *, command_id: str | None = None) -> None:
     settings = get_settings()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-    if settings.mqtt_tls:
-        client.tls_set()
-    if settings.mqtt_username:
-        client.username_pw_set(settings.mqtt_username, settings.mqtt_password)
+    configure_mqtt_transport(client, settings, command=True)
     client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=20)
     envelope = {"value": value, **({"command_id": command_id} if command_id else {})}
     client.loop_start()

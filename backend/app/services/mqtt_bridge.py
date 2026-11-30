@@ -12,7 +12,7 @@ from app.core.database import SessionLocal
 from app.core.security import verify_secret
 from app.models.domain import CommandLog, Device
 from app.schemas.api import TelemetryIngestRequest
-from app.services.mqtt import parse_topic
+from app.services.mqtt import configure_mqtt_transport, parse_topic
 from app.services.realtime import hub
 from app.services.telemetry import ingest
 
@@ -100,10 +100,7 @@ class MqttIngestionBridge:
         if self.client:
             return
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="spark-iot-api-ingestion")
-        if self.settings.mqtt_tls:
-            client.tls_set()
-        if self.settings.mqtt_username:
-            client.username_pw_set(self.settings.mqtt_username, self.settings.mqtt_password)
+        configure_mqtt_transport(client, self.settings)
         client.on_connect = self._on_connect
         client.on_message = self._on_message
         try:

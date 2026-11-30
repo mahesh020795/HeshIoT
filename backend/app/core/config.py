@@ -23,7 +23,10 @@ class Settings(BaseSettings):
     mqtt_port: int = 1883
     mqtt_username: str = ""
     mqtt_password: str = ""
+    mqtt_command_username: str = ""
+    mqtt_command_password: str = ""
     mqtt_tls: bool = False
+    mqtt_ca_file: str = ""
     mqtt_consumer_enabled: bool = True
     vapid_private_key: str = ""
     vapid_public_key: str = ""
@@ -48,7 +51,22 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
+    def mqtt_credentials(self, *, command: bool = False) -> tuple[str, str]:
+        if self.mqtt_ca_file and not self.mqtt_tls:
+            raise ValueError("MQTT_CA_FILE requires MQTT_TLS")
+        if self.mqtt_command_username or self.mqtt_command_password:
+            if not self.mqtt_command_username.strip() or not self.mqtt_command_password.strip():
+                raise ValueError("MQTT_COMMAND_USERNAME and MQTT_COMMAND_PASSWORD must be set together")
+            if not self.mqtt_tls:
+                raise ValueError("Separate MQTT command credentials require MQTT_TLS")
+            if self.mqtt_command_username == self.mqtt_username or self.mqtt_command_password == self.mqtt_password:
+                raise ValueError("MQTT command and ingestion credentials must be distinct")
+            if command:
+                return self.mqtt_command_username, self.mqtt_command_password
+        return self.mqtt_username, self.mqtt_password
+
     def assert_safe_runtime(self) -> None:
+        self.mqtt_credentials()
         if self.environment.lower() in {"local", "development", "test"}:
             return
         issues = []

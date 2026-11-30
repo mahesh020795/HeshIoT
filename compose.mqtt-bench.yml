@@ -1,0 +1,42 @@
+services:
+  broker:
+    image: eclipse-mosquitto:2.1.4@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+    user: "1883:1883"
+    entrypoint: ["/bin/sh", "-ec", "test -s /bench/dynamic-security.json; exec mosquitto -c /mosquitto/config/bench.conf"]
+    volumes:
+      - ./infra/mosquitto/bench.conf:/mosquitto/config/bench.conf:ro
+      - ./.superpowers/mqtt-bench/broker:/bench
+    ports:
+      - "${HESHIOT_BENCH_BIND:-127.0.0.1}:18883:8883"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+  api:
+    profiles: [app]
+    build: ./backend
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - path: ./.superpowers/mqtt-bench/private/app.env
+        required: false
+    environment:
+      ENVIRONMENT: local
+      DATABASE_URL: sqlite:////tmp/heshiot-mqtt-bench.db
+      EXPOSE_DEV_EMAIL_TOKENS: "false"
+      MQTT_HOST: broker
+      MQTT_PORT: "8883"
+      MQTT_TLS: "true"
+      MQTT_CA_FILE: /run/bench-ca.pem
+    volumes:
+      - ./.superpowers/mqtt-bench/ca.pem:/run/bench-ca.pem:ro
+    ports:
+      - "127.0.0.1:18880:8000"
+    depends_on:
+      - broker
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 3s
+      timeout: 2s
+      retries: 20

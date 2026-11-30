@@ -19,6 +19,8 @@ SparkIoTClient::SparkIoTClient()
     _mqttPort(1883),
     _tenantId(nullptr),
     _deviceId(nullptr),
+    _mqttUsername(nullptr),
+    _mqttPassword(nullptr),
     _token(nullptr),
     _lastError("Not started"),
     _lastMqttState(0),
@@ -40,6 +42,8 @@ bool SparkIoTClient::begin(
   _mqttPort = mqttPort;
   _tenantId = tenantId;
   _deviceId = deviceId;
+  _mqttUsername = deviceId;
+  _mqttPassword = token;
   _token = token;
   _managedWiFi = true;
   _networkClient = &_wifiClient;
@@ -62,13 +66,28 @@ bool SparkIoTClient::begin(
   const char* deviceId,
   const char* token
 ) {
+  return begin(networkClient, mqttHost, mqttPort, tenantId, deviceId, deviceId, token, token);
+}
+
+bool SparkIoTClient::begin(
+  Client& networkClient,
+  const char* mqttHost,
+  uint16_t mqttPort,
+  const char* tenantId,
+  const char* deviceId,
+  const char* mqttUsername,
+  const char* mqttPassword,
+  const char* applicationToken
+) {
   _wifiSsid = nullptr;
   _wifiPassword = nullptr;
   _mqttHost = mqttHost;
   _mqttPort = mqttPort;
   _tenantId = tenantId;
   _deviceId = deviceId;
-  _token = token;
+  _mqttUsername = mqttUsername;
+  _mqttPassword = mqttPassword;
+  _token = applicationToken;
   _managedWiFi = false;
   _networkClient = &networkClient;
   _activeClient = this;
@@ -233,7 +252,7 @@ bool SparkIoTClient::connectMqtt() {
   Serial.print("SparkIoT MQTT connecting to ");
   Serial.println(_mqttHost);
 
-  if (_mqtt.connect(_deviceId, _deviceId, _token)) {
+  if (_mqtt.connect(_deviceId, _mqttUsername, _mqttPassword)) {
     char commandTopic[160];
     snprintf(commandTopic, sizeof(commandTopic), "spark/v1/%s/%s/command/#", _tenantId, _deviceId);
     _mqtt.subscribe(commandTopic);
