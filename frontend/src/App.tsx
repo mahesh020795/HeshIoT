@@ -15,10 +15,10 @@ import { SparkSelect } from "./components/SparkSelect";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { DashboardDataFreshness, DashboardHeaderDetails, latestReceivedAt, type DashboardFreshness } from "./components/DashboardHeaderDetails";
 import { demoDevices, demoLatest, demoNotifications, demoProjects, demoTemplates } from "./lib/demoData";
-import { api, clearSession, getSession, type Session } from "./lib/api";
+import { api, clearSession, commandRequestOutcome, getSession, type Session } from "./lib/api";
 import { copyText } from "./lib/clipboard";
 import { findPlan } from "./lib/planCatalog";
-import { ACK_WAIT_MS, boardTestStatus } from "./lib/boardTest";
+import { ACK_WAIT_MS, boardTestStatus, commandStatusLabel, pendingCommand, reliableCommand, type CommandAttempt } from "./lib/boardTest";
 import type { CommandLogItem, Dashboard, Device, DeviceCreate, DeviceTemplate, DeviceUpdate, LiveBoardTestPayload, NotificationItem, OnboardingState, Project, ProjectCreate, ProjectUpdate, ScheduleCreate, ScheduleItem, Telemetry, UserProfile } from "./lib/types";
 
 type View = "dashboard" | "setup" | "projects" | "templates" | "devices" | "live" | "schedules" | "history" | "notifications" | "settings";
@@ -1131,17 +1131,18 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
       is_online: device.is_online,
       last_seen_at: device.last_seen_at ?? null,
       telemetry_topic: device.telemetry_topic,
-      command_topic: device.command_topic
+      command_topic: device.command_topic,
+      command_delivery: device.command_delivery
     })),
     latest
   }), [devices, latest, projectId]);
   const [payload, setPayload] = useState<LiveBoardTestPayload>(fallback);
   const [commandLogs, setCommandLogs] = useState<CommandLogItem[]>([]);
   const [status, setStatus] = useState<"connecting" | "live" | "offline">("connecting");
-  const [quickTestStatus, setQuickTestStatus] = useState<"idle" | "publishing" | "published" | "simulated" | "error">("idle");
+  const [quickTestStatus, setQuickTestStatus] = useState<"idle" | "publishing" | "published" | "simulated" | "error" | "rejected" | "outcome_unknown">("idle");
   const [readingCheck, setReadingCheck] = useState(0);
   const [testSignalId, setTestSignalId] = useState("");
-  const [attempt, setAttempt] = useState<{ id: string; acceptedAt: number }>();
+  const [attempt, setAttempt] = useState<CommandAttempt>();
   const [statusTime, setStatusTime] = useState(0);
   useEffect(() => {
     if (!attempt) return;
@@ -1188,7 +1189,11 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
   const hasTelemetry = latestRows.length > 0;
   const hasMappedReading = latestRows.some((reading) => templateSignals.some((signal) => signal.signal_id === reading.signal_id) && (!accountMode || (reading.origin === "device" && Date.parse(reading.server_at) >= Date.now() - 10 * 60_000)));
   const testSignals = templateSignals.filter((signal) => signal.dataType === "boolean");
-  const hasCommand = accountMode ? Boolean(attempt) : commandLogs.some((log) => log.status !== "ack");
+  const matchingCommand = attempt && commandLogs.find((log) => log.command_id === attempt.id && reliableCommand(log));
+  const deliveryStatus = matchingCommand?.status ?? attempt?.initialStatus ?? "";
+  const hasCommand = accountMode
+    ? ["published", "broker_accepted", "device_acknowledged"].includes(deliveryStatus)
+    : commandLogs.some((log) => log.status !== "ack");
   const trackedStatus = attempt ? boardTestStatus(attempt, commandLogs, statusTime) : null;
   const hasAck = accountMode ? trackedStatus === "Device acknowledged" : commandLogs.some((log) => log.status === "ack");
   const telemetryTimes = latestRows
@@ -1196,33 +1201,34 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
     .sort()
   const lastTelemetryAt = telemetryTimes[telemetryTimes.length - 1];
   const lastCommand = commandLogs.find((log) => log.status !== "ack");
-  const lastAck = commandLogs.find((log) => log.status === "ack" && (!accountMode || (attempt && log.command_id === attempt.id)));
+  const lastAck = commandLogs.find((log) => ["ack", "device_acknowledged"].includes(log.status) && (!accountMode || (attempt && log.command_id === attempt.id)));
   const quickTestChannel = accountMode ? (testSignalId || testSignals[0]?.signal_id || "") : device?.id === "device-home" ? "S0" : "S3";
   const quickTestTopic = (device?.command_topic ?? "spark/v1/demo-tenant/device-irrigation/command/{signal_id}").replace("{signal_id}", quickTestChannel);
-  const quickTestAckTopic = quickTestTopic.replace("/command/", "/ack/");
+  const quickTestAckTopic = quickTestTopic.replace("/command/", "/ack/").replace("/command_v2/", "/ack_v2/");
   const quickTestPayload = "{\"value\":true}";
 
   async function publishQuickTestCommand() {
-    if (!device?.id || !quickTestChannel) return;
+    if (!device?.id || !quickTestChannel || pendingCommand(deliveryStatus)) return;
     setQuickTestStatus("publishing");
     setAttempt(undefined);
     try {
       if (accountMode) {
         const result = await api.testCommand(device.id, quickTestChannel, true);
-        if (result.status !== "published" || !result.command_id) {
+        if ((!reliableCommand(result) && result.status !== "published") || !result.command_id) {
           setQuickTestStatus("error");
           return;
         }
         const now = Date.now();
         setStatusTime(now);
-        setAttempt({ id: result.command_id, acceptedAt: now });
+        setAttempt({ id: result.command_id, acceptedAt: now, initialStatus: result.status, delivery: result.delivery });
         setQuickTestStatus("published");
         const queuedLog = {
           id: `local-command-${Date.now()}`,
           device_id: device.id,
           signal_id: quickTestChannel,
           value: true,
-          status: "published",
+          status: result.status,
+          delivery: result.delivery,
           command_id: result.command_id,
           created_at: new Date().toISOString()
         };
@@ -1238,8 +1244,8 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
         const next = await api.demoCommandLogs(device.id);
         setCommandLogs(next);
       }
-    } catch {
-      setQuickTestStatus("error");
+    } catch (error) {
+      setQuickTestStatus(accountMode ? commandRequestOutcome(error) : "error");
     }
   }
 
@@ -1251,16 +1257,16 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
         const next = accountMode ? await api.commandLogs(device.id) : await api.demoCommandLogs(device.id);
         if (mounted) setCommandLogs(next);
       } catch {
-        if (mounted) setCommandLogs([]);
+          // Preserve last known state when the monitor cannot refresh.
       }
     }
     void loadLogs();
-    const id = window.setInterval(loadLogs, 4000);
+    const id = window.setInterval(loadLogs, accountMode && pendingCommand(deliveryStatus) ? 1500 : 4000);
     return () => {
       mounted = false;
       window.clearInterval(id);
     };
-  }, [accountMode, device?.id]);
+  }, [accountMode, device?.id, deliveryStatus]);
 
   return (
     <section className="support-page live-test-page live-system-page" data-testid="live-test-page">
@@ -1330,7 +1336,7 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
           <ProofStep
             state={hasAck ? "complete" : "waiting"}
             title="Board ACK"
-            body={hasAck ? "The board confirmed it received and applied the command." : "Waiting for the board to publish an ACK packet."}
+            body={hasAck ? "The board acknowledged the command. This is not proof of physical execution." : "Waiting for the board to publish an ACK packet."}
           />
         </div>
       </section>
@@ -1339,19 +1345,19 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
         <div>
           <span className="section-kicker">Command test</span>
           <h2>Send one test command</h2>
-          <p>This sends a real command to the selected device. Your sketch should receive it in `SparkIoT.onCommand`, apply the output, then call `SparkIoT.ack`.</p>
+          <p>Use a safe test device. The sketch should acknowledge the command with `SparkIoT.ack`; no physical output is required to check delivery.</p>
         </div>
         <div className="quick-test-command-grid">
           <QuickCopyField label="Test command topic" value={quickTestTopic} copyLabel="Copy test command topic" />
-          <QuickCopyField label="Payload" value={quickTestPayload} copyLabel="Copy test payload" />
+          <QuickCopyField label={device?.command_delivery === "reliable" ? "Requested value (envelope added by HeshIoT)" : "Payload"} value={quickTestPayload} copyLabel="Copy test payload" />
           <QuickCopyField label="Expected board ACK" value={quickTestAckTopic} copyLabel="Copy expected ACK topic" />
         </div>
         <div className="quick-test-actions">
           {accountMode && testSignals.length > 0 && <SparkSelect ariaLabel="Test signal" value={quickTestChannel} onChange={setTestSignalId} options={testSignals.map((signal) => ({ value: signal.signal_id, label: `${signal.signal_id} · ${signal.name}` }))} />}
-          <button className="primary" onClick={publishQuickTestCommand} disabled={!quickTestChannel || quickTestStatus === "publishing"}>
+          <button className="primary" onClick={publishQuickTestCommand} disabled={!quickTestChannel || quickTestStatus === "publishing" || pendingCommand(deliveryStatus)}>
             <PlugZap size={16} />{quickTestStatus === "publishing" ? "Sending..." : "Send test command"}
           </button>
-          <span role="status" className={`quick-test-status ${quickTestStatus}`}>{accountMode ? (trackedStatus ?? (!quickTestChannel ? "No boolean command signal in this template" : quickTestStatus === "error" ? "Could not send command" : quickTestStatus === "publishing" ? "Sending…" : "Ready to test")) : quickTestStatus === "idle" ? "Ready to test" : quickTestStatus}</span>
+          <span role="status" className={`quick-test-status ${quickTestStatus}`}>{accountMode ? (trackedStatus ?? (!quickTestChannel ? "No boolean command signal in this template" : quickTestStatus === "error" ? "Could not send command" : quickTestStatus === "publishing" ? "Sending…" : quickTestStatus === "rejected" || quickTestStatus === "outcome_unknown" ? commandStatusLabel(quickTestStatus) : "Ready to test")) : quickTestStatus === "idle" ? "Ready to test" : quickTestStatus}</span>
         </div>
       </section>
 
@@ -1409,7 +1415,7 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
         <div className="command-log-list">
           {commandLogs.length ? commandLogs.map((log) => (
             <article key={log.id} className={`command-log-row ${log.status}`}>
-              <span className="command-log-status">{log.status === "ack" ? "Board ACK" : log.status}</span>
+              <span className="command-log-status">{log.status === "ack" || log.status === "device_acknowledged" ? "Board ACK" : commandStatusLabel(log.status)}</span>
               <div>
                 <strong>{log.signal_id}</strong>
                 <code>{formatCommandValue(log.value)}</code>

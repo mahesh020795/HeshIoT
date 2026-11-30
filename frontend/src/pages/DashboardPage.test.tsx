@@ -195,4 +195,37 @@ describe("DashboardPage account input persistence", () => {
     expect(await screen.findByDisplayValue("18:30")).toBeInTheDocument();
     expect(latest).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    { response: new Response('{"status":"queued","command_id":"intent"}', { status: 202 }), expected: "Queued · not yet sent" },
+    { response: new Response('{"detail":"Not permitted"}', { status: 403 }), expected: "Command rejected" },
+    { response: new Error("Disconnected"), expected: "Outcome unknown · check device before retrying" },
+  ])("shows $expected without replacing a measured reading", async ({ response, expected }) => {
+    vi.stubGlobal("WebSocket", undefined);
+    const device = connectionDevice("board", true);
+    const dashboard: Dashboard = {
+      id: "dashboard",
+      project_id: "project-health",
+      name: "Account Dashboard",
+      revision: 1,
+      widgets: [
+        { id: "switch", type: "switch", title: "Control", x: 0, y: 0, w: 3, h: 2, deviceId: device.id, signal_id: "S0" },
+        { id: "reading", type: "value", title: "Measured state", x: 3, y: 0, w: 3, h: 2, deviceId: device.id, signal_id: "S0" },
+      ],
+    };
+    vi.spyOn(api, "dashboard").mockResolvedValue(dashboard);
+    const reading = { id: "measured", device_id: device.id, signal_id: "S0", value: false, origin: "device" as const, observed_at: "2026-07-17T00:00:00Z", server_at: "2026-07-17T00:00:00Z" };
+    vi.spyOn(api, "latest").mockResolvedValue([reading]);
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (response instanceof Error) throw response;
+      return response;
+    }));
+    vi.spyOn(api, "commandLogs").mockResolvedValue([]);
+    render(<DashboardPage projectId="project-health" devices={[device]} />);
+    fireEvent.click(await screen.findByRole("button", { name: /OFF/i }));
+
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /OFF/i })).toBeInTheDocument();
+    expect(localStorage.length).toBe(0);
+  });
 });

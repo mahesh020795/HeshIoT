@@ -2340,7 +2340,7 @@ describe("App", () => {
     await vi.waitFor(() => expect(click).toHaveBeenCalled());
   });
 
-  it("uses account device APIs on Board Test after sign in instead of demo board-test endpoints", async () => {
+  it.each(["published", "queued"] as const)("tracks a %s account command without calling demo Board Test endpoints", async (initialStatus) => {
     const accountProject = { id: "account-project", name: "Customer Greenhouse", description: "Real tenant project", is_active: true };
     const accountDevice = {
       id: "account-device",
@@ -2350,7 +2350,8 @@ describe("App", () => {
       is_online: true,
       token: "spk_once_visible",
       telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
+      command_topic: `spark/v1/account-tenant/account-device/${initialStatus === "queued" ? "command_v2" : "command"}/{signal_id}`,
+      command_delivery: initialStatus === "queued" ? "reliable" : "legacy",
     };
     const accountDashboard = {
       id: "account-dashboard",
@@ -2366,6 +2367,7 @@ describe("App", () => {
     ];
     const accountTemplate = { id: "account-template", name: "Greenhouse", board: "ESP32", description: "", revision: 1, signals: [{ id: "pump", name: "Pump", signal_id: "S8", dataType: "boolean", color: "#000" }], notifications: [], dashboard: accountDashboard };
     let commandPublished = false;
+    let deviceAcknowledged = initialStatus === "published";
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("/demo/templates")) return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -2381,14 +2383,17 @@ describe("App", () => {
         expect(url).toContain("track_ack=true");
         expect(init?.method).toBe("POST");
         expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer account-token");
+        expect(new Headers(init?.headers).get("Idempotency-Key")).toMatch(/^[a-f0-9]{32}$/);
         expect(init?.body).toContain('"signal_id":"S8"');
         commandPublished = true;
-        return new Response(JSON.stringify({ status: "published", command_id: "command-1" }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ status: initialStatus, command_id: "command-1" }), { status: 202, headers: { "Content-Type": "application/json" } });
       }
       if (url.includes("/devices/account-device/command-logs")) {
         expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer account-token");
-        const logs = commandPublished
-          ? [
+        const logs = commandPublished && deviceAcknowledged
+          ? initialStatus === "queued"
+            ? [{ id: "command-1", device_id: "account-device", signal_id: "S8", value: true, status: "device_acknowledged", delivery: "reliable", command_id: "command-1", created_at: "2026-07-15T05:00:05Z" }]
+            : [
               { id: "ack-1", device_id: "account-device", signal_id: "S8", value: { status: "ok", value: true, message: "Pump command applied" }, status: "ack", command_id: "command-1", created_at: "2026-07-15T05:00:05Z" },
               { id: "cmd-1", device_id: "account-device", signal_id: "S8", value: true, status: "published", command_id: "command-1", created_at: "2026-07-15T05:00:04Z" }
             ]
@@ -2416,9 +2421,15 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Send test command/i }));
 
-    expect(await screen.findByText("Device acknowledged")).toBeInTheDocument();
+    if (initialStatus === "queued") {
+      expect((await screen.findAllByText("Queued · not yet sent")).length).toBeGreaterThan(0);
+      expect(screen.getByRole("button", { name: /Send test command/i })).toBeDisabled();
+      expect(screen.getByText("spark/v1/account-tenant/account-device/ack_v2/S8")).toBeInTheDocument();
+      deviceAcknowledged = true;
+    }
+    expect(await screen.findByText("Device acknowledged", undefined, { timeout: 3000 })).toBeInTheDocument();
     expect((await screen.findAllByText("Board ACK")).length).toBeGreaterThan(0);
-    expect(await screen.findByText(/Pump command applied/)).toBeInTheDocument();
+    if (initialStatus === "published") expect(await screen.findByText(/Pump command applied/)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/demo/projects/account-project/board-test"), expect.anything());
   });
 

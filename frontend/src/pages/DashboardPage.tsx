@@ -1,10 +1,11 @@
 import type React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Code2, LayoutDashboard, PlayCircle, Workflow } from "lucide-react";
-import { api, getSession, realtimeUrl } from "../lib/api";
-import type { Dashboard, Device, Telemetry } from "../lib/types";
+import { api, commandRequestOutcome, getSession, realtimeUrl } from "../lib/api";
+import type { CommandResult, Dashboard, Device, Telemetry } from "../lib/types";
 import { Widget } from "../components/widgets/Widget";
 import { desktopWidgetPlacement } from "../lib/dashboardLayout";
+import { commandStatusLabel, pendingCommand, reliableCommand } from "../lib/boardTest";
 
 function widgetCellStyle(widget: Dashboard["widgets"][number], widgets: Dashboard["widgets"]): React.CSSProperties {
   const rows = Number.isFinite(widget.h) ? Math.max(1, Math.min(6, widget.h)) : 3;
@@ -31,6 +32,9 @@ export function DashboardPage({
 }) {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [latest, setLatest] = useState<Record<string, Telemetry>>({});
+  const [deliveries, setDeliveries] = useState<Record<string, CommandResult & { deviceId: string; projectId: string }>>({});
+  const sending = useRef(new Set<string>());
+  const reliableDeviceKey = devices.filter((device) => device.command_delivery === "reliable").map((device) => device.id).sort().join(",");
   const edit = false;
   const [draggingId, setDraggingId] = useState<string>("");
 
@@ -42,7 +46,10 @@ export function DashboardPage({
         if (!mounted) return;
         setDashboard(nextDashboard);
         onReceivedTelemetry?.(projectId, readings);
-        setLatest({ ...Object.fromEntries(readings.map((reading) => [`${reading.device_id}:${reading.signal_id}`, reading])), ...readPersistedDashboardInputs(projectId) });
+        const reliableIds = new Set(reliableDeviceKey.split(","));
+        const live = readings.filter((reading) => !reliableIds.has(reading.device_id) || reading.origin !== "dashboard_command");
+        const inputs = Object.entries(readPersistedDashboardInputs(projectId)).filter(([, reading]) => !reliableIds.has(reading.device_id));
+        setLatest({ ...Object.fromEntries(live.map((reading) => [`${reading.device_id}:${reading.signal_id}`, reading])), ...Object.fromEntries(inputs) });
       })
       .catch(() => {
         if (mounted) {
@@ -53,7 +60,7 @@ export function DashboardPage({
     return () => {
       mounted = false;
     };
-  }, [projectId, onReceivedTelemetry]);
+  }, [projectId, onReceivedTelemetry, reliableDeviceKey]);
 
   useEffect(() => {
     const token = getSession()?.access_token;
@@ -69,6 +76,32 @@ export function DashboardPage({
     };
     return () => ws.close();
   }, [projectId, onReceivedTelemetry]);
+
+  useEffect(() => {
+    const pending = Object.values(deliveries).filter((item) => item.projectId === projectId && item.command_id && pendingCommand(item.status));
+    if (!pending.length) return;
+    let active = true;
+    const devices = [...new Set(pending.map((item) => item.deviceId))];
+    async function refresh() {
+      const logs = (await Promise.all(devices.map((device) => api.commandLogs(device).catch(() => [])))).flat();
+      if (!active) return;
+      setDeliveries((current) => {
+        let updated = current;
+        for (const [key, delivery] of Object.entries(current)) {
+          const log = logs.find((item) => item.device_id === delivery.deviceId && item.command_id === delivery.command_id && reliableCommand(item));
+          if (delivery.projectId === projectId && delivery.command_id && log && log.status !== delivery.status) {
+            updated = { ...updated, [key]: { ...delivery, status: log.status } };
+          }
+        }
+        return updated;
+      });
+    }
+    const timer = window.setInterval(refresh, 2000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [deliveries, projectId]);
 
   const sortedWidgets = useMemo(() => [...(dashboard?.widgets ?? [])].sort((a, b) => a.y - b.y || a.x - b.x), [dashboard]);
 
@@ -87,18 +120,29 @@ export function DashboardPage({
 
   function updateCommandReading(widget: Dashboard["widgets"][number], value: unknown) {
     const key = `${widget.deviceId}:${widget.signal_id}`;
-    const nextReading: Telemetry = {
-      id: latest[key]?.id ?? `command-${widget.deviceId}-${widget.signal_id}`,
-      device_id: widget.deviceId,
-      signal_id: widget.signal_id,
-      value,
-      unit: widget.unit,
-      observed_at: new Date().toISOString(),
-      server_at: new Date().toISOString()
-    };
-    setLatest((current) => ({ ...current, [key]: nextReading }));
-    persistDashboardInput(projectId, nextReading);
-    void api.command(widget.deviceId, widget.signal_id, value).catch(() => undefined);
+    const prior = deliveries[widget.id];
+    if (sending.current.has(key) || (prior?.projectId === projectId && pendingCommand(prior.status))) return;
+    sending.current.add(key);
+    const show = (result: CommandResult) => setDeliveries((current) => ({ ...current, [widget.id]: { ...result, deviceId: widget.deviceId, projectId } }));
+    void api.command(widget.deviceId, widget.signal_id, value).then((result) => {
+      if (reliableCommand(result) || result.status !== "published") {
+        show(result);
+        return;
+      }
+      const now = new Date().toISOString();
+      const nextReading: Telemetry = {
+        id: `command-${widget.deviceId}-${widget.signal_id}`,
+        device_id: widget.deviceId,
+        signal_id: widget.signal_id,
+        value,
+        unit: widget.unit,
+        origin: "dashboard_command",
+        observed_at: now,
+        server_at: now
+      };
+      setLatest((current) => ({ ...current, [key]: nextReading }));
+      persistDashboardInput(projectId, nextReading);
+    }).catch((error: unknown) => show({ status: commandRequestOutcome(error) })).finally(() => sending.current.delete(key));
   }
 
   return (
@@ -120,6 +164,7 @@ export function DashboardPage({
                 key={widget.id}
               >
                 <Widget config={widget} reading={latest[`${widget.deviceId}:${widget.signal_id}`]} devices={devices} onCommand={updateCommandReading} historyMode="account" />
+                {deliveries[widget.id]?.projectId === projectId && <small role="status" className="command-log-status">{commandStatusLabel(deliveries[widget.id].status)}</small>}
               </div>
             ))}
           </div>

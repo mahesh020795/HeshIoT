@@ -1,13 +1,15 @@
 export type Project = { id: string; name: string; description: string; is_active: boolean };
 export type ProjectCreate = { name: string; description: string };
 export type ProjectUpdate = ProjectCreate;
-export type Device = { id: string; project_id: string; name: string; board: string; is_online: boolean; last_seen_at?: string | null; token?: string | null; telemetry_topic: string; command_topic: string };
+export type CommandDelivery = "reliable" | "legacy";
+export type Device = { id: string; project_id: string; name: string; board: string; is_online: boolean; last_seen_at?: string | null; token?: string | null; telemetry_topic: string; command_topic: string; command_delivery?: CommandDelivery };
 export type DeviceCreate = { project_id: string; name: string; board: BoardType };
 export type DeviceUpdate = DeviceCreate;
 export type Dashboard = { id: string; project_id: string; name: string; revision: number; widgets: WidgetConfig[] };
 export type Telemetry = { id: string; project_id?: string; device_id: string; signal_id: string; value: unknown; unit?: string | null; observed_at: string; server_at: string; origin?: "device" | "dashboard_command" };
 export type NotificationItem = { id: string; title: string; body: string; read: boolean; created_at: string };
-export type CommandLogItem = { id: string; device_id: string; signal_id: string; value: unknown; status: string; created_at: string; command_id?: string };
+export type CommandResult = { status: string; command_id?: string; topic?: string; delivery?: CommandDelivery; expires_at?: string | null };
+export type CommandLogItem = CommandResult & { id: string; device_id: string; signal_id: string; value: unknown; created_at: string };
 export type TemplateAlertStatus = { rule_id: string; device_id: string; status: string; delivery_status: string | null; evaluated_at: string; triggered_at: string | null };
 export type ScheduleItem = { id: string; project_id: string; device_id: string; signal_id: string; value: unknown; time_of_day: string; recurrence: string; timezone: string; is_active: boolean };
 export type ScheduleCreate = Omit<ScheduleItem, "id">;
@@ -15,7 +17,7 @@ export type LiveBoardTestPayload = {
   tenant_id: string;
   project_id: string;
   mqtt: { host: string; port: number; protocol: string };
-  devices: Array<Pick<Device, "id" | "name" | "board" | "is_online" | "last_seen_at" | "telemetry_topic" | "command_topic">>;
+  devices: Array<Pick<Device, "id" | "name" | "board" | "is_online" | "last_seen_at" | "telemetry_topic" | "command_topic" | "command_delivery">>;
   latest: Record<string, Telemetry>;
 };
 export type DataType = "integer" | "float" | "string" | "boolean" | "gps" | "image" | "time" | "date";
