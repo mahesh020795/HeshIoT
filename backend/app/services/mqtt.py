@@ -28,6 +28,8 @@ def parse_topic(topic: str) -> dict[str, str]:
 def publish_command(tenant_id: str, device_id: str, signal_id: str, value: Any, *, command_id: str | None = None) -> None:
     settings = get_settings()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    if settings.mqtt_tls:
+        client.tls_set()
     if settings.mqtt_username:
         client.username_pw_set(settings.mqtt_username, settings.mqtt_password)
     client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=20)

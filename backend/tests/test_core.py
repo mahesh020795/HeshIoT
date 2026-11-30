@@ -67,7 +67,8 @@ def test_register_creates_unverified_user_email_token_and_onboarding_state():
     assert state.first_project_id is None
 
 
-def test_email_verification_confirms_user_and_advances_onboarding():
+def test_email_verification_confirms_user_and_advances_onboarding(monkeypatch):
+    monkeypatch.setattr(get_settings(), "expose_dev_email_tokens", True)
     db = memory_session()
     register_response = register(RegisterRequest(
         tenant_name="Acme Farm",
@@ -94,7 +95,8 @@ def test_email_verification_confirms_user_and_advances_onboarding():
     assert register_response.access_token
 
 
-def test_onboarding_state_can_mark_demo_viewed_and_first_project():
+def test_onboarding_state_can_mark_demo_viewed_and_first_project(monkeypatch):
+    monkeypatch.setattr(get_settings(), "expose_dev_email_tokens", True)
     db = memory_session()
     register(RegisterRequest(
         tenant_name="Lab",
@@ -341,7 +343,8 @@ def test_register_rejects_duplicate_email_without_creating_extra_tenant():
     assert db.query(User).count() == 1
 
 
-def test_password_reset_request_creates_hashed_one_time_token_and_notification():
+def test_password_reset_request_creates_hashed_one_time_token_and_notification(monkeypatch):
+    monkeypatch.setattr(get_settings(), "expose_dev_email_tokens", True)
     db = memory_session()
     register(
         RegisterRequest(
@@ -508,7 +511,8 @@ def test_send_email_returns_resend_http_error_detail(monkeypatch):
     get_settings.cache_clear()
 
 
-def test_password_reset_confirm_updates_password_revokes_sessions_and_prevents_reuse():
+def test_password_reset_confirm_updates_password_revokes_sessions_and_prevents_reuse(monkeypatch):
+    monkeypatch.setattr(get_settings(), "expose_dev_email_tokens", True)
     db = memory_session()
     token_pair = register(
         RegisterRequest(
@@ -534,6 +538,13 @@ def test_password_reset_confirm_updates_password_revokes_sessions_and_prevents_r
     token_record = db.scalar(select(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
     assert token_record.used_at is not None
     assert token_pair.refresh_token
+    from app.api.deps import current_user
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as revoked:
+        current_user(f"Bearer {token_pair.access_token}", db)
+    assert revoked.value.status_code == 401
+    new_access = create_access_token(user.id, user.tenant_id)
+    assert current_user(f"Bearer {new_access}", db).id == user.id
 
     try:
         confirm_password_reset(PasswordResetConfirmRequest(token=reset.reset_token, password="AnotherSpark123!"), db)
@@ -810,6 +821,23 @@ def test_demo_board_payload_exposes_safe_connection_details_and_latest_values():
     assert payload["mqtt"]["port"] == 1883
     assert payload["devices"][0]["telemetry_topic"] == "spark/v1/demo-tenant/device-irrigation/telemetry/{signal_id}"
     assert payload["latest"]["device-irrigation:S0"]["value"] == 31.5
+
+
+def test_demo_command_is_simulated_and_leaves_no_shared_command_log(monkeypatch):
+    from app.api.routes import demo
+    from app.services.demo_live import DEMO_TENANT_ID
+
+    db = memory_session()
+    db.add_all([
+        Tenant(id=DEMO_TENANT_ID, name="Demo"),
+        Project(id="demo-sim-project", tenant_id=DEMO_TENANT_ID, name="Demo"),
+        Device(id="demo-sim-board", tenant_id=DEMO_TENANT_ID, project_id="demo-sim-project", name="Simulator", secret_hash="unused"),
+    ])
+    db.commit()
+    monkeypatch.setattr(demo, "publish_command", lambda *args: None, raising=False)
+    result = demo.demo_send_command("demo-sim-board", CommandRequest(signal_id="S0", value=True), db)
+    assert result["status"] == "simulated"
+    assert db.scalar(select(CommandLog)) is None
 
 
 def test_demo_command_response_uses_command_namespace_and_raw_value():

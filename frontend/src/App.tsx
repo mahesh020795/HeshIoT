@@ -1138,7 +1138,7 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
   const [payload, setPayload] = useState<LiveBoardTestPayload>(fallback);
   const [commandLogs, setCommandLogs] = useState<CommandLogItem[]>([]);
   const [status, setStatus] = useState<"connecting" | "live" | "offline">("connecting");
-  const [quickTestStatus, setQuickTestStatus] = useState<"idle" | "publishing" | "published" | "error">("idle");
+  const [quickTestStatus, setQuickTestStatus] = useState<"idle" | "publishing" | "published" | "simulated" | "error">("idle");
   const [readingCheck, setReadingCheck] = useState(0);
   const [testSignalId, setTestSignalId] = useState("");
   const [attempt, setAttempt] = useState<{ id: string; acceptedAt: number }>();
@@ -1234,7 +1234,7 @@ function LiveBoardTestView({ projectId, devices, templateSignals, latest, accoun
         }
       } else {
         const response = await api.demoCommand(device.id, quickTestChannel, true);
-        setQuickTestStatus(response.status === "published" ? "published" : "error");
+        setQuickTestStatus(response.status === "simulated" ? "simulated" : response.status === "published" ? "published" : "error");
         const next = await api.demoCommandLogs(device.id);
         setCommandLogs(next);
       }

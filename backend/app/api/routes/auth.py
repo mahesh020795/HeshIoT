@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -177,7 +177,7 @@ def confirm_email_verification(payload: EmailVerificationConfirmRequest, db: Ses
 
 
 @router.post("/refresh", response_model=TokenResponse)
-def refresh(refresh_token: str, db: Session = Depends(get_db)):
+def refresh(refresh_token: str = Body(embed=True, min_length=32, max_length=256), db: Session = Depends(get_db)):
     record = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == refresh_token_digest(refresh_token)))
     now = datetime.now(UTC)
     if not record or record.revoked or record.expires_at.replace(tzinfo=UTC) < now:

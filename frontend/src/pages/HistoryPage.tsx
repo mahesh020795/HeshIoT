@@ -174,9 +174,12 @@ function buildCsv(rows: Telemetry[]) {
 
 function formatCsvValue(value: unknown) {
   if (value === null || value === undefined) return "";
+  if (typeof value === "number") return value;
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-function escapeCsvCell(value: string) {
-  return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+function escapeCsvCell(value: string | number) {
+  if (typeof value === "number") return String(value);
+  const text = /^[=+\-@]/.test(value.trimStart()) ? `'${value}` : value;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

@@ -826,7 +826,7 @@ describe("App", () => {
   });
 
   it("builds same-origin websocket URLs when the production API base is relative", () => {
-    expect(realtimeUrl("demo-token", "project-irrigation")).toBe("ws://localhost:3000/api/v1/realtime/ws?token=demo-token&project_id=project-irrigation");
+    expect(realtimeUrl("project-irrigation")).toBe("ws://localhost:3000/api/v1/realtime/ws?project_id=project-irrigation");
   });
 
   it("shows actionable template save API errors instead of a generic connection failure", () => {

@@ -100,6 +100,8 @@ class MqttIngestionBridge:
         if self.client:
             return
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="spark-iot-api-ingestion")
+        if self.settings.mqtt_tls:
+            client.tls_set()
         if self.settings.mqtt_username:
             client.username_pw_set(self.settings.mqtt_username, self.settings.mqtt_password)
         client.on_connect = self._on_connect

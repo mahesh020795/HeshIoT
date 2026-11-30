@@ -45,7 +45,10 @@ const widgetLibraryGroups = [
 ] as const;
 const PRO_WIDGET_LIMIT = 30;
 const PUBLIC_MQTT_HOST = import.meta.env.VITE_MQTT_HOST ?? "mqtt.rectronx.com";
-const PUBLIC_MQTT_PORT = Number(import.meta.env.VITE_MQTT_PORT ?? 1883);
+const configuredMqttPort = Number(import.meta.env.VITE_MQTT_PORT ?? 1883);
+const PUBLIC_MQTT_PORT = Number.isInteger(configuredMqttPort) && configuredMqttPort >= 1 && configuredMqttPort <= 65535
+  ? configuredMqttPort
+  : 1883;
 const dataTypes: Datastream["dataType"][] = ["integer", "float", "string", "boolean", "gps", "image", "time", "date"];
 const boards: DeviceTemplate["board"][] = ["ESP32", "ESP8266", "Arduino", "Raspberry Pi Pico", "STM32"];
 const stepConfig = [
@@ -1022,13 +1025,31 @@ function sanitizeSketchName(name: string) {
   return name.trim().replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "SparkIoT_Template";
 }
 
+function cppStringLiteral(value: string) {
+  const escaped = value.replace(/["\\?\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) => {
+    if (character === "\n") return "\\n";
+    if (character === "\r") return "\\r";
+    if (character === "\t") return "\\t";
+    if (character === '"' || character === "\\" || character === "?") return "\\" + character;
+    // Fixed-width octal escapes preserve bytes without consuming following digits.
+    return Array.from(new TextEncoder().encode(character), (byte) => "\\" + byte.toString(8).padStart(3, "0")).join("");
+  });
+  return '"' + escaped + '"';
+}
+
+function cppCommentText(value: string) {
+  return value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ");
+}
+
 function buildArduinoSketch(template: DeviceTemplate, device?: Device) {
   const board = device?.board ?? template.board;
   const deviceId = device?.id ?? "YOUR_DEVICE_ID";
   const token = device ? (device.token ?? "ROTATE_TOKEN_TO_REVEAL_ONCE") : "YOUR_DEVICE_TOKEN";
   const tenantId = extractTenantId(device?.telemetry_topic) ?? "demo-tenant";
-  const telemetryLines = template.signals.map((stream) => libraryPublishLine(stream)).join("\n");
-  const booleanSignals = template.signals.filter((stream) => stream.dataType === "boolean");
+  // Only canonical signal IDs may be interpolated into C++ identifiers.
+  const signals = template.signals.filter((stream) => /^S(?:[0-9]|[1-5][0-9]|6[0-3])$/.test(stream.signal_id));
+  const telemetryLines = signals.map((stream) => libraryPublishLine(stream)).join("\n");
+  const booleanSignals = signals.filter((stream) => stream.dataType === "boolean");
   const booleanStates = booleanSignals.map((stream) => `bool value${stream.signal_id} = false;`).join("\n");
   const intervalMs = Math.max(60_000, Math.ceil(31 * 24 * 60 * 60 * 1000 * 5 * template.signals.length / 190_000 / 1000) * 1000);
   const commandHandlers = booleanSignals.map((stream) => `void on${stream.signal_id}Command(const char* signal_id, bool state, const char* payload) {
@@ -1045,21 +1066,21 @@ function buildArduinoSketch(template: DeviceTemplate, device?: Device) {
 
   return `#include <SparkIoT.h>
 
-// HeshIoT generated sketch for ${template.name} (${board})
+// HeshIoT generated sketch for ${cppCommentText(template.name)} (${cppCommentText(board)})
 // Install Arduino IDE libraries:
 // - SparkIoT from arduino/SparkIoT in this repository
 // - PubSubClient by Nick O'Leary
 // IMPORTANT: For local Docker, BROKER_HOST must be your PC LAN IP, not 127.0.0.1.
-// For the current Rectronx test subdomain, use ${PUBLIC_MQTT_HOST}.
+// For the current Rectronx test subdomain, use ${cppCommentText(PUBLIC_MQTT_HOST)}.
 
 const char* WIFI_SSID = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-const char* BROKER_HOST = "${PUBLIC_MQTT_HOST}";
+const char* BROKER_HOST = ${cppStringLiteral(PUBLIC_MQTT_HOST)};
 const int BROKER_PORT = ${PUBLIC_MQTT_PORT};
 
-const char* SPARK_TENANT_ID = "${tenantId}";
-const char* SPARK_DEVICE_ID = "${deviceId}";
-const char* SPARK_DEVICE_TOKEN = "${token}";
+const char* SPARK_TENANT_ID = ${cppStringLiteral(tenantId)};
+const char* SPARK_DEVICE_ID = ${cppStringLiteral(deviceId)};
+const char* SPARK_DEVICE_TOKEN = ${cppStringLiteral(token)};
 
 unsigned long lastPublishMs = 0;
 bool publishedFirstReading = false;
@@ -1106,8 +1127,10 @@ function libraryPublishLine(stream: Datastream) {
   if (stream.dataType === "gps") return `  SparkIoT.setLocation("${stream.signal_id}", 3.139, 101.6869, 14, 8);`;
   if (stream.dataType === "image") return `  SparkIoT.setCameraUrl("${stream.signal_id}", "http://device.local/snapshot.jpg");`;
   if (stream.dataType === "string") return `  SparkIoT.writeSignal("${stream.signal_id}", "Boot OK");`;
-  const value = Math.round(((stream.min ?? 0) + (stream.max ?? 100)) / 2);
-  return `  SparkIoT.writeSignal("${stream.signal_id}", ${value}, "${stream.unit ?? ""}");`;
+  const min = Number.isFinite(stream.min) ? stream.min! : 0;
+  const max = Number.isFinite(stream.max) ? stream.max! : 100;
+  const value = Math.round(min / 2 + max / 2);
+  return `  SparkIoT.writeSignal("${stream.signal_id}", ${value}, ${cppStringLiteral(stream.unit ?? "")});`;
 }
 
 function sampleValue(stream: Datastream) {

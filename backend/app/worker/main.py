@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, select
 
 from app.core.database import SessionLocal, init_db
+from app.core.config import get_settings
 from app.models.domain import Telemetry, Tenant
 from app.services.plans import get_plan
 from app.services.alert_delivery import run_alert_deliveries_once
@@ -29,6 +30,7 @@ def retention_once() -> int:
 
 
 def run_forever() -> None:
+    get_settings().assert_safe_runtime()
     init_db()
     Thread(target=_delivery_loop, name="alert-delivery", daemon=True).start()
     while True:

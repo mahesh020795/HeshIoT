@@ -2,7 +2,8 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from passlib.context import CryptContext
 
 from app.core.config import get_settings
@@ -32,16 +33,22 @@ def refresh_token_digest(token: str) -> str:
 
 def create_access_token(user_id: str, tenant_id: str, minutes: int | None = None) -> str:
     settings = get_settings()
-    expires = datetime.now(UTC) + timedelta(minutes=minutes or settings.access_token_minutes)
-    payload = {"sub": user_id, "tenant_id": tenant_id, "exp": expires, "typ": "access"}
+    issued_at = datetime.now(UTC)
+    expires = issued_at + timedelta(minutes=minutes or settings.access_token_minutes)
+    payload = {"sub": user_id, "tenant_id": tenant_id, "iat": issued_at.timestamp(), "exp": expires, "typ": "access"}
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str) -> dict[str, str]:
+def decode_access_token(token: str) -> dict:
     settings = get_settings()
     try:
-        payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-    except JWTError as exc:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=[settings.jwt_algorithm],
+            options={"require": ["sub", "tenant_id", "exp", "typ"]},
+        )
+    except InvalidTokenError as exc:
         raise ValueError("Invalid access token") from exc
     if payload.get("typ") != "access":
         raise ValueError("Invalid token type")

@@ -6,7 +6,7 @@ from app.api.deps import current_user
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.models.domain import Notification, PushSubscription, User
-from app.services.push import deliver_notification_pushes
+from app.services.push import deliver_notification_pushes, is_allowed_push_endpoint
 from app.schemas.api import NotificationCreate, NotificationResponse, PushSubscriptionCreate
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 @router.get("", response_model=list[NotificationResponse])
 def list_notifications(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return db.scalars(select(Notification).where(Notification.tenant_id == user.tenant_id).order_by(desc(Notification.created_at)).limit(100)).all()
+    return db.scalars(select(Notification).where(Notification.tenant_id == user.tenant_id, Notification.user_id == user.id).order_by(desc(Notification.created_at)).limit(100)).all()
 
 
 @router.post("", response_model=NotificationResponse, status_code=201)
@@ -53,6 +53,8 @@ def push_public_key():
 @router.post("/push-subscriptions", status_code=201)
 def add_push_subscription(payload: PushSubscriptionCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     endpoint = str(payload.endpoint)
+    if not is_allowed_push_endpoint(endpoint):
+        raise HTTPException(status_code=422, detail="Unsupported HTTPS push provider")
     existing = db.scalar(select(PushSubscription).where(PushSubscription.tenant_id == user.tenant_id, PushSubscription.user_id == user.id, PushSubscription.endpoint == endpoint))
     if existing:
         existing.keys = payload.keys

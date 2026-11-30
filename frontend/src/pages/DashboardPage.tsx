@@ -58,7 +58,7 @@ export function DashboardPage({
   useEffect(() => {
     const token = getSession()?.access_token;
     if (!token || typeof WebSocket === "undefined") return;
-    const ws = new WebSocket(realtimeUrl(token, projectId));
+    const ws = new WebSocket(realtimeUrl(projectId), ["heshiot.v1", `auth.${token}`]);
     ws.onmessage = (event) => {
       const parsed = JSON.parse(event.data);
       if (parsed.type === "telemetry") {

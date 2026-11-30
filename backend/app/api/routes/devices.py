@@ -99,13 +99,14 @@ def send_command(device_id: str, payload: CommandRequest, user: User = Depends(c
             publish_command(user.tenant_id, device_id, payload.signal_id, payload.value)
         status = "published"
     except Exception:
-        status = "failed" if command_id else "queued"
+        status = "failed"
     now = datetime.now(UTC)
     if tracked_log:
         tracked_log.status = status
     else:
         db.add(CommandLog(tenant_id=user.tenant_id, device_id=device_id, signal_id=payload.signal_id, value={"raw": payload.value}, status=status, created_at=now))
-        db.add(Telemetry(
+        if status == "published":
+            db.add(Telemetry(
             tenant_id=user.tenant_id,
             project_id=device.project_id,
             device_id=device_id,
@@ -114,7 +115,7 @@ def send_command(device_id: str, payload: CommandRequest, user: User = Depends(c
             unit=None,
             observed_at=now,
             server_at=now,
-        ))
+            ))
     db.commit()
     return {"status": status, "topic": command_topic(user.tenant_id, device_id, payload.signal_id), **({"command_id": command_id} if command_id else {})}
 

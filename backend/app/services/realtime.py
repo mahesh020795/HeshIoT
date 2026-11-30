@@ -14,8 +14,8 @@ class RealtimeHub:
     def channel_key(tenant_id: str, project_id: str | None = None) -> str:
         return f"{tenant_id}:{project_id}" if project_id else tenant_id
 
-    async def connect(self, tenant_id: str, websocket: WebSocket, project_id: str | None = None) -> str:
-        await websocket.accept()
+    async def connect(self, tenant_id: str, websocket: WebSocket, project_id: str | None = None, *, subprotocol: str | None = None) -> str:
+        await websocket.accept(subprotocol=subprotocol)
         key = self.channel_key(tenant_id, project_id)
         async with self._lock:
             self._connections[key].add(websocket)

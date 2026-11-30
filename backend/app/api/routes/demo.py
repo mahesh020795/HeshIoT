@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -9,7 +7,6 @@ from app.core.database import get_db
 from app.models.domain import CommandLog, Dashboard, Device, DeviceTemplateRecord, Telemetry
 from app.schemas.api import CommandRequest, TemplateStudioUpdate
 from app.services.demo_live import DEMO_TENANT_ID, build_board_test_payload, build_demo_command_response, build_history_csv, build_latest_map, history_row_payload
-from app.services.mqtt import publish_command
 from app.services.telemetry import latest_for_project
 
 router = APIRouter(prefix="/demo", tags=["demo"])
@@ -29,9 +26,7 @@ def _demo_history_query(device_id: str, signal_id: str | None = None):
 
 
 def _public_host(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-host")
-    host = forwarded or request.headers.get("host", "localhost")
-    return host.split(":")[0]
+    return request.url.hostname or "localhost"
 
 
 def _template_payload(template: DeviceTemplateRecord, dashboard: Dashboard) -> dict:
@@ -86,30 +81,11 @@ def demo_template(template_id: str, db: Session = Depends(get_db)):
 @router.put("/templates/{template_id}")
 def demo_update_template(template_id: str, payload: TemplateStudioUpdate, db: Session = Depends(get_db)):
     template, dashboard = _get_demo_template(db, template_id)
-    if payload.revision != template.revision:
-        raise HTTPException(
-            status_code=409,
-            detail={"code": "stale_template_revision", "message": "Template was updated elsewhere. Refresh before saving again."},
-        )
     if payload.dashboard.id != dashboard.id or payload.dashboard.project_id != template.project_id:
         raise HTTPException(status_code=400, detail="Dashboard does not belong to this template")
 
-    template.name = payload.name
-    template.board = payload.board
-    template.description = payload.description
-    template.signals = [stream.model_dump(exclude_none=True) for stream in payload.signals]
-    template.notifications = [rule.model_dump(exclude_none=True) for rule in payload.notifications]
-    template.revision += 1
-    template.updated_at = datetime.now(UTC)
-
-    dashboard.name = payload.dashboard.name
-    dashboard.widgets = payload.dashboard.widgets
-    dashboard.revision += 1
-    dashboard.updated_at = datetime.now(UTC)
-    db.commit()
-    db.refresh(template)
-    db.refresh(dashboard)
-    return _template_payload(template, dashboard)
+    # Return a draft to the caller only; public demo content is never persisted.
+    return {"id": template.id, **payload.model_dump(exclude_none=True)}
 
 
 @router.get("/projects/{project_id}/latest")
@@ -142,14 +118,7 @@ def demo_send_command(device_id: str, payload: CommandRequest, db: Session = Dep
     device = db.get(Device, device_id)
     if not device or device.tenant_id != DEMO_TENANT_ID or not device.is_active:
         raise HTTPException(status_code=404, detail="Demo device not found")
-    try:
-        publish_command(DEMO_TENANT_ID, device_id, payload.signal_id, payload.value)
-        status = "published"
-    except Exception:
-        status = "queued"
-    db.add(CommandLog(tenant_id=DEMO_TENANT_ID, device_id=device_id, signal_id=payload.signal_id, value={"raw": payload.value}, status=status))
-    db.commit()
-    return build_demo_command_response(tenant_id=DEMO_TENANT_ID, device_id=device_id, signal_id=payload.signal_id, value=payload.value, status=status)
+    return build_demo_command_response(tenant_id=DEMO_TENANT_ID, device_id=device_id, signal_id=payload.signal_id, value=payload.value, status="simulated")
 
 
 @router.get("/devices/{device_id}/command-logs")

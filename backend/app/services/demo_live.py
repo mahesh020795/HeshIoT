@@ -102,5 +102,12 @@ def build_history_csv(records: Iterable[Any]) -> str:
         value = row["value"]
         if isinstance(value, (dict, list)):
             value = json.dumps(value, separators=(",", ":"), sort_keys=True)
-        writer.writerow([row["observed_at"], row["server_at"], row["device_id"], row["signal_id"], value, row["unit"] or ""])
+        cells = [row["observed_at"], row["server_at"], row["device_id"], row["signal_id"], value, row["unit"] or ""]
+        writer.writerow([_spreadsheet_text(cell) for cell in cells])
     return output.getvalue()
+
+
+def _spreadsheet_text(value: Any) -> Any:
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
