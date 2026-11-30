@@ -15,7 +15,7 @@ def test_frontend_container_serves_static_production_build():
 
     assert "FROM node:22-alpine AS build" in dockerfile
     assert "pnpm build" in dockerfile
-    assert "FROM nginx:1.27-alpine" in dockerfile
+    assert "FROM nginx:1.30-alpine3.24" in dockerfile
     assert "COPY --from=build /app/dist /usr/share/nginx/html" in dockerfile
     assert 'CMD ["pnpm", "dev", "--host", "0.0.0.0"]' not in dockerfile
 
@@ -37,12 +37,11 @@ def test_frontend_nginx_supports_spa_routing_and_api_proxy():
         assert expected in nginx
 
 
-def test_compose_exposes_production_frontend_on_port_80_with_5173_compatibility():
+def test_compose_limits_development_frontend_to_loopback():
     compose = COMPOSE.read_text(encoding="utf-8")
 
     assert "frontend:" in compose
-    assert '"80:80"' in compose
-    assert '"5173:80"' in compose
+    assert '"127.0.0.1:5173:80"' in compose
     assert "VITE_API_BASE: ${VITE_API_BASE:-/api/v1}" in compose
     assert "VITE_MQTT_HOST: ${VITE_MQTT_HOST:-mqtt.rectronx.com}" in compose
     assert "VITE_MQTT_PORT: ${VITE_MQTT_PORT:-1883}" in compose

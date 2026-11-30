@@ -2,69 +2,92 @@ name: deploy-vps
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["ci"]
-    types: [completed]
-    branches: [main]
+    inputs:
+      release_sha:
+        description: "Full commit SHA of the selected main revision with passing CI"
+        required: true
+        type: string
+
+permissions: {}
 
 concurrency:
   group: spark-iot-vps
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  verify:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    environment: production
+    timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Validate deployment secrets
+      - name: Verify the exact main revision passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
-          test -n "${{ secrets.VPS_HOST }}"
-          test -n "${{ secrets.VPS_USER }}"
-          test -n "${{ secrets.VPS_SSH_KEY }}"
+          set -euo pipefail
+          if [[ ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ || "$RELEASE_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Enter the full lowercase SHA of the selected main revision."
+            exit 1
+          fi
+          matches=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch=main -f event=push -f status=success -f head_sha="$RELEASE_SHA" \
+            --jq '.workflow_runs | length')
+          if [[ ! "$matches" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::This exact revision must have successful main push CI."
+            exit 1
+          fi
 
-      - name: Add SSH key
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
-
-      - name: Trust VPS host
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
-
-      - name: Deploy on VPS
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions: {}
+    steps:
+      - name: Deploy verified commit using a preconfigured SSH host key
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
-          ssh "$VPS_USER@$VPS_HOST" "APP_DIR='${VPS_APP_DIR:-/home/$VPS_USER/spark-iot}' bash -s" <<'REMOTE'
           set -euo pipefail
-          REPO_URL="https://github.com/mahesh020795/HeshIoT.git"
-          BACKUP_DIR="$HOME/spark-iot-backups"
-          mkdir -p "$BACKUP_DIR"
-
-          if [ ! -d "$APP_DIR/.git" ]; then
-            PRESERVED_ENV="$BACKUP_DIR/.env.github-actions-bootstrap"
-            rm -f "$PRESERVED_ENV"
-            if [ -f "$APP_DIR/.env" ]; then
-              cp "$APP_DIR/.env" "$PRESERVED_ENV"
-            fi
-            if [ -d "$APP_DIR" ]; then
-              mv "$APP_DIR" "$BACKUP_DIR/spark-iot-pre-git-$(date +%Y%m%d-%H%M%S)"
-            fi
-            git clone --branch main "$REPO_URL" "$APP_DIR"
-            if [ -f "$PRESERVED_ENV" ]; then
-              cp "$PRESERVED_ENV" "$APP_DIR/.env"
-            fi
+          : "${VPS_SSH_KEY:?Configure the production VPS_SSH_KEY secret}"
+          : "${VPS_KNOWN_HOSTS:?Configure the production VPS_KNOWN_HOSTS secret out of band}"
+          if [[ ! "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ||
+                ! "$VPS_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ||
+                ! "$VPS_APP_DIR" =~ ^/[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)*$ ]]; then
+            echo "::error::Configure a valid VPS host, user and absolute application directory."
+            exit 1
           fi
-
-          cd "$APP_DIR"
-          git fetch origin main
-          git checkout main
-          git pull --ff-only origin main
-          bash scripts/deploy_vps.sh
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f -- "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -F /dev/null -i "$ssh_dir/key" \
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o ConnectTimeout=15 "$VPS_USER@$VPS_HOST" \
+            "bash -s -- '$VPS_APP_DIR' '$GITHUB_SHA'" <<'REMOTE'
+          set -euo pipefail
+          app_dir=$1
+          release_sha=$2
+          export GIT_NO_REPLACE_OBJECTS=1
+          repo_url=https://github.com/mahesh020795/HeshIoT.git
+          if [[ ! -d "$app_dir/.git" || ! -f "$app_dir/.env" || -L "$app_dir/.env" || ! -s "$app_dir/.env" ]]; then
+            echo "Provision the trusted Git checkout and a private production .env before deployment." >&2
+            exit 1
+          fi
+          cd "$app_dir"
+          [[ "$(git remote get-url origin)" == "$repo_url" ]]
+          [[ -z "$(git status --porcelain --untracked-files=all)" ]]
+          git fetch --no-tags origin refs/heads/main
+          git merge-base --is-ancestor "$release_sha" FETCH_HEAD
+          git -c core.hooksPath=/dev/null checkout --detach "$release_sha"
+          APP_DIR="$PWD" bash scripts/deploy_vps.sh "$release_sha"
           REMOTE
