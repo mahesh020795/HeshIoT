@@ -18,7 +18,7 @@ vi.mock("echarts", () => ({
 vi.mock("leaflet", () => ({
   default: {
     map: () => ({ setView: vi.fn().mockReturnThis(), remove: vi.fn() }),
-    tileLayer: () => ({ addTo: vi.fn() }),
+    tileLayer: () => ({ addTo: vi.fn(), on: vi.fn() }),
     icon: () => ({}),
     marker: () => ({ addTo: vi.fn() })
   }

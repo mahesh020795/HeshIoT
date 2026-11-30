@@ -5,10 +5,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import markerUrl from "leaflet/dist/images/marker-icon.png";
 import { api } from "../../lib/api";
+import { demoLatest } from "../../lib/demoData";
 import type { Device, Telemetry, WidgetConfig } from "../../lib/types";
 import { levelPercent, levelStatus, levelStatusLabel, numericWidgetValue } from "./levelWidgets";
 
 const chartTextStyle = { fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', fontWeight: 500 };
+const osmTileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const demoChartOffsets: Readonly<Record<string, readonly number[]>> = {
+  "device-irrigation:S0": [-2.3, -2.1, -2.4, -1.9, -1.5, -1.6, -1, -0.7, -0.9, -0.3, 0.2, -0.1],
+  "device-energy:S2": [-61, -52, -56, -43, -18, -28, -7, 15, 32, 22, 5, -9],
+};
 
 const WEEK_DAYS = [
   { key: "monday", short: "M", label: "Monday" },
@@ -31,7 +37,7 @@ export function Widget({ config, reading, devices, onCommand, historyMode }: { c
   const device = devices.find((item) => item.id === config.deviceId);
   if (config.type === "gauge" || config.type === "meter") return <GaugeWidget config={config} value={telemetryNumber(raw)} />;
   if (config.type === "chart") return <ChartWidget key={JSON.stringify([historyMode, config.deviceId, config.signal_id])} config={config} reading={reading} historyMode={historyMode} />;
-  if (config.type === "gps") return <MapWidget config={config} value={value} />;
+  if (config.type === "gps") return <MapWidget config={config} value={value} demoMode={historyMode === "demo"} />;
   if (config.type === "camera") return <CameraWidget config={config} value={value} />;
   if (config.type === "schedule") return <ScheduleWidget config={config} value={value} onCommand={onCommand} />;
   if (config.type === "tank_level") return <TankLevelWidget config={config} value={numericWidgetValue(value)} />;
@@ -150,7 +156,7 @@ function ChartWidget({ config, reading, historyMode }: { config: WidgetConfig; r
     setLiveSamples((samples) => [...samples.filter((sample) => sample.observed_at !== reading.observed_at), reading].slice(-200));
   }, [reading, deviceId, signal_id]);
 
-  const points = useMemo(() => {
+  const recordedPoints = useMemo(() => {
     const samples = new Map<number, number>();
     for (const sample of reading ? [...history, ...liveSamples, reading] : [...history, ...liveSamples]) {
       if (sample.device_id !== deviceId || sample.signal_id !== signal_id) continue;
@@ -161,6 +167,15 @@ function ChartWidget({ config, reading, historyMode }: { config: WidgetConfig; r
     }
     return [...samples.entries()].sort(([a], [b]) => a - b).slice(-200);
   }, [history, liveSamples, reading, deviceId, signal_id]);
+  const points = useMemo(() => {
+    const sample = recordedPoints[0];
+    const offsets = demoChartOffsets[`${deviceId}:${signal_id}`];
+    if (historyMode !== "demo" || historyLoading || recordedPoints.length !== 1 || !offsets) return recordedPoints;
+    const [time, value] = sample;
+    return [...offsets.map((offset, index): [number, number] =>
+      [time - (offsets.length - index) * 300_000, Number((value + offset).toFixed(2))]), sample];
+  }, [recordedPoints, historyMode, historyLoading, deviceId, signal_id]);
+  const demoPreview = points !== recordedPoints;
   const latestPoint = points[points.length - 1];
   const value = latestPoint?.[1];
   const hasPlot = points.length > 0;
@@ -191,7 +206,7 @@ function ChartWidget({ config, reading, historyMode }: { config: WidgetConfig; r
         axisLine: { lineStyle: { color: "#d8e0ec" } },
         axisLabel: { color: "#667085", hideOverlap: true }
       },
-      yAxis: { type: "value", splitLine: { lineStyle: { color: "#eef2f7" } }, axisLabel: { color: "#667085", fontWeight: 500 } },
+      yAxis: { type: "value", scale: points.length > 1, splitLine: { lineStyle: { color: "#eef2f7" } }, axisLabel: { color: "#667085", fontWeight: 500 } },
       series: [{
         type: "line",
         smooth: false,
@@ -207,7 +222,7 @@ function ChartWidget({ config, reading, historyMode }: { config: WidgetConfig; r
   useResizeSignal(ref, () => chartRef.current?.resize?.());
 
   const count = `${points.length} ${points.length === 1 ? "reading" : "readings"}`;
-  const detail = historyLoading ? "Loading history…" : historyError ? hasPlot ? `${count} · saved history unavailable` : "History unavailable" : hasPlot ? count : "No reading yet";
+  const detail = demoPreview ? `${count} · demo sample history` : historyLoading ? "Loading history…" : historyError ? hasPlot ? `${count} · saved history unavailable` : "History unavailable" : hasPlot ? count : "No reading yet";
   return (
     <article className={`widget spark-widget-card widget-chart widget-instrument${config.h <= 2 ? " widget-instrument-compact" : ""}`}>
       <WidgetHeader config={config} />
@@ -221,29 +236,65 @@ function ChartWidget({ config, reading, historyMode }: { config: WidgetConfig; r
   );
 }
 
-function MapWidget({ config, value }: { config: WidgetConfig; value: unknown }) {
+function gpsPosition(value: unknown): [number, number] | null {
+  const record = asValueRecord(value);
+  const coordinates = asValueRecord(record?.raw) ?? record;
+  const lat = telemetryNumber(coordinates?.lat);
+  const lng = telemetryNumber(coordinates?.lng);
+  return lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
+}
+
+function MapWidget({ config, value, demoMode }: { config: WidgetConfig; value: unknown; demoMode: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const valueRecord = asValueRecord(value);
+  const [tilesUnavailable, setTilesUnavailable] = useState(false);
+  const reported = gpsPosition(value);
+  const legacyDemo = demoMode && config.deviceId === "device-irrigation"
+    && config.signalRecordId === "ds-gps" && config.signal_id === "S5";
+  const fallback = !reported && legacyDemo ? gpsPosition(demoLatest["device-irrigation:S7"]?.value) : null;
+  const [lat, lng] = reported ?? fallback ?? [];
+  const valid = lat != null && lng != null;
 
   useEffect(() => {
-    if (!ref.current) return;
-    const lat = Number(valueRecord?.lat ?? 3.139);
-    const lng = Number(valueRecord?.lng ?? 101.6869);
+    setTilesUnavailable(false);
+    if (!ref.current || !valid) return;
     const map = L.map(ref.current, { zoomControl: false }).setView([lat, lng], 14);
     mapRef.current = map;
-    L.tileLayer(import.meta.env.VITE_MAP_TILE_URL ?? "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: import.meta.env.VITE_MAP_ATTRIBUTION ?? "OpenStreetMap" }).addTo(map);
+    const configuredUrl = import.meta.env.VITE_MAP_TILE_URL?.trim() || osmTileUrl;
+    const tileUrl = configuredUrl === "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" ? osmTileUrl : configuredUrl;
+    const tiles = L.tileLayer(tileUrl, {
+      attribution: tileUrl === osmTileUrl
+        ? '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        : import.meta.env.VITE_MAP_ATTRIBUTION ?? "",
+      referrerPolicy: tileUrl === osmTileUrl ? "strict-origin-when-cross-origin" : undefined,
+    });
+    let loadedTile = false;
+    tiles.on("tileerror", () => { if (!loadedTile) setTilesUnavailable(true); });
+    tiles.on("tileload", () => { loadedTile = true; setTilesUnavailable(false); });
+    tiles.addTo(map);
     const marker = L.icon({ iconUrl: markerUrl, iconSize: [25, 41], iconAnchor: [12, 41] });
     L.marker([lat, lng], { icon: marker }).addTo(map);
     return () => {
       map.remove();
       mapRef.current = null;
     };
-  }, [valueRecord]);
+  }, [lat, lng, valid]);
 
   useResizeSignal(ref, () => mapRef.current?.invalidateSize?.());
 
-  return <article className="widget spark-widget-card widget-gps cockpit-media-widget"><WidgetHeader config={config} icon={<MapPinned size={16} />} /><div className="media-frame"><div className="map" ref={ref} /></div><WidgetFooter config={config} value="Reported device location" label="GPS" /></article>;
+  return (
+    <article className="widget spark-widget-card widget-gps cockpit-media-widget">
+      <WidgetHeader config={config} icon={<MapPinned size={16} />} />
+      <div className="media-frame">
+        {valid && <div className="map" ref={ref} aria-hidden={tilesUnavailable || undefined} />}
+        {(!valid || tilesUnavailable) && <div className="gps-map-status" role="status">
+          <span>{valid ? "Map tiles unavailable" : "No GPS coordinates reported"}</span>
+          {valid && <strong>{lat.toFixed(5)}, {lng.toFixed(5)}</strong>}
+        </div>}
+      </div>
+      <WidgetFooter config={config} value={fallback ? "Demo location" : valid ? "Reported device location" : "Waiting for GPS"} label="GPS" />
+    </article>
+  );
 }
 
 function CameraWidget({ config, value }: { config: WidgetConfig; value: unknown }) {

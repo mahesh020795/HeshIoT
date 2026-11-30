@@ -7,7 +7,7 @@ COPY . .
 ARG VITE_API_BASE=/api/v1
 ARG VITE_MQTT_HOST=broker.example.invalid
 ARG VITE_MQTT_PORT=1883
-ARG VITE_MAP_TILE_URL=https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png
+ARG VITE_MAP_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png
 ARG VITE_MAP_ATTRIBUTION=OpenStreetMap contributors
 ENV VITE_API_BASE=${VITE_API_BASE}
 ENV VITE_MQTT_HOST=${VITE_MQTT_HOST}
