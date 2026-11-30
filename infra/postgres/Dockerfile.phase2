@@ -1,0 +1,12 @@
+# Isolated Phase 2 validation only; neither default Compose file uses this image.
+FROM golang@sha256:87c65a688975c0b1d4585d204874c45ca78354670e3a5f11368c5a492303d696 AS gosu-builder
+ADD https://github.com/tianon/gosu.git#29b939aa5bd4dc588af765b8248f6e39150d2565 /src
+WORKDIR /src
+RUN test "$(go env GOVERSION)" = go1.26.10 \
+    && CGO_ENABLED=0 GOTOOLCHAIN=local go build -mod=readonly -trimpath -buildvcs=false -o /gosu . \
+    && go version -m /gosu
+
+FROM postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+RUN apk add --no-cache --upgrade 'libxml2=2.13.9-r5'
+COPY --from=gosu-builder --chmod=0755 /gosu /usr/local/bin/gosu
+RUN gosu --version && test "$(gosu postgres id -u)" = "$(id -u postgres)"

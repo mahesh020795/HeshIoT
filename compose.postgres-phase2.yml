@@ -1,0 +1,4 @@
+# Apply only after both isolated Phase 2B bench Compose files.
+services:
+  postgres:
+    image: ${HESHIOT_P2_POSTGRES_IMAGE:?Use the exact tested local PostgreSQL image ID}

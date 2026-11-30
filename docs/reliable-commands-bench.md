@@ -29,6 +29,25 @@ python -m pytest -q tests/test_reliable_command_bench.py backend/tests/test_comm
 
 To rehearse rollback in the test, first set `HESHIOT_P2B_ROLLBACK_IMAGE` to the **local SHA-256 image ID** of a verified Phase 2A API image. The test will pause and stop the Phase 2B API/worker, quarantine a real queued test intent, start temporary Phase 2A API/worker containers against the disposable database, and check for no replay. Both temporary Phase 2A containers are stopped afterward.
 
+## PostgreSQL security closeout — 30 November 2026
+
+The isolated candidate keeps PostgreSQL 16.16, upgrades Alpine `libxml2` to `2.13.9-r5`, and rebuilds upstream `gosu` 1.20 using Go 1.26.10. Neither default Compose file changes. Build and validate locally from the repository root:
+
+```powershell
+docker build --platform linux/amd64 -f infra/postgres/Dockerfile.phase2 -t heshiot-postgres:p2-closeout infra/postgres
+$env:HESHIOT_P2_POSTGRES_IMAGE = docker image inspect heshiot-postgres:p2-closeout --format '{{.Id}}'
+./scripts/verify-phase2-postgres-restore.ps1 -ImageId $env:HESHIOT_P2_POSTGRES_IMAGE
+```
+
+To test the application against this image, follow the bench setup above and add `-f compose.postgres-phase2.yml` after the two existing files for both startup and shutdown. On a previously built local bench, use `--no-build --pull never` to test exactly the cached application images and check the PostgreSQL container's image ID before running tests. A new build must be rescanned and reverified; the recorded image ID below is not a registry tag.
+
+- Application revision: `aaab2868d5e16c31c23ed11e4b40085525cc21e7`. PostgreSQL test image: `sha256:165cc2a237b4a80c2878b9dd4a1fbe7f28734a01d2a5b4c807f035a31a7aa3d5`.
+- Trivy 0.76.2 with the 30 November 01:09 UTC DB: PostgreSQL dropped from 1 critical / 32 high to **0 critical / 0 high**; 7 medium, 4 low, and 1 unknown remain. This is not an assertion that the image is vulnerability-free.
+- Synthetic backup from the original image restored into a fresh, network-isolated volume. XML reads, non-root operation, and readback after restart passed. This is not a restore of any real HeshIoT database. The patched image also passed six PostgreSQL/API/worker/MQTT simulator and queue tests, including the Phase 2A application rollback without command replay.
+- Backend: 85 passed. Repository: 63 passed, 2 opt-in checks skipped in the default run; both opt-in checks passed separately (13 Phase 2A policy and TLS/provisioning bench tests, 6 Phase 2B tests as above). Frontend: 102 passed; production build passed with a bundle-size warning.
+- Repeating the documented Docker build using the local build cache produced identical runtime filesystem layers; its attestation changed the index digest. Independent review found no isolation or build blocker; cleanup was tightened to target only containers labeled by the current restore run and the restore was rerun.
+- No live data, configuration, Compose project, or hardware changed. API and worker image findings still require release-time disposition; their Debian base findings were not fixed by this database work. ESP32 hardware and any live replacement or external rollout remain separate gates.
+
 ## USB-only ESP32 check
 
 1. In a fresh worktree, follow the [Phase 2A private-network setup](mqtt-bench.md#verify-one-esp32) for the DNS name, restricted firewall access, TLS port and CA. Use the Phase 2B Compose overlay above instead of the Phase 2A API startup, and provision both broker service identities with `--reliable`. Do not run the automated software test against the hardware bench. Ensure only the broker listens on the selected private interface and the API stays on loopback.
