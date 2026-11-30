@@ -1,5 +1,7 @@
 # HeshIoT MVP
 
+> **Current deployment: local Docker only.** Open `http://127.0.0.1:5173`. PostgreSQL, Valkey, and MQTT are internal to Compose. The HTTP and MQTT examples for a public VPS below are historical; do not open those ports or use them as production instructions. Keep VPS deployment disabled until the HTTPS proxy, authenticated TLS broker, and device permissions are verified.
+
 HeshIoT is a Rectronx IoT SaaS platform for students, makers, educators, operators, and growing businesses. The web-first build opens directly to a guided demo dashboard so customers can understand the board-to-cloud control experience before creating an account.
 
 The repository also includes the FastAPI modular monolith, PostgreSQL, Valkey, Mosquitto MQTT, WebSocket realtime foundation, seed data, MQTT ingestion bridge, persisted Template Studio data, and the installable `SparkIoT` Arduino IDE library for real ESP32/ESP8266 testing plus Arduino `Client` adapter boards such as Ethernet and WiFiNINA.
@@ -26,17 +28,19 @@ Widget access grows by tier: Free includes core widgets, Plus adds smart widgets
 
 ## Local Setup
 
-```bash
-cp .env.example .env
-docker compose up --build
+Use Docker Desktop with Compose v2. From a **fresh** checkout, copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell or `cp .env.example .env` in a POSIX shell). Do not overwrite an existing environment file or commit it.
+
+```sh
+git rev-parse HEAD
+docker compose up --build -d --wait
+docker compose ps
 ```
 
-Open:
+- Dashboard: http://127.0.0.1:5173
+- API docs: http://127.0.0.1:8000/api/docs
+- Readiness: http://127.0.0.1:8000/health/ready
 
-- Frontend: http://localhost
-- Frontend compatibility alias: http://localhost:5173
-- API docs: http://localhost:8000/api/docs
-- Health: http://localhost:8000/health/ready
+Database, cache and MQTT ports are private to Compose; demo seeding is opt-in. Do not run a second stack on the same host ports. For separate local checks run pytest from `backend/` and again from the repository root for repository contracts, and run `pnpm install --frozen-lockfile`, `pnpm test` and `pnpm build` from `frontend/`. See [architecture](ARCHITECTURE.md), [security](SECURITY.md), and [engineering instructions](AGENTS.md).
 
 The frontend currently starts without login and shows the Smart Irrigation dashboard first.
 The Docker frontend image serves the built React app with Nginx. Vite dev server is not used in the production Compose stack.
@@ -52,11 +56,9 @@ Authorization: Bearer <HESH_ACCESS_TOKEN>
 Content-Type: application/json
 ```
 
-The MVP tool surface includes `list_projects`, `list_devices`, `get_dashboard`,
-`create_dashboard`, `send_device_command`, and `generate_firmware`. The server
-implements MCP `initialize`, `tools/list`, and `tools/call` methods and scopes
-every read/write to the authenticated tenant. It never exposes database
-credentials, device secrets, or raw MQTT credentials to the AI client.
+The read-only tool surface includes `list_projects`, `list_devices`, and
+`get_dashboard`. The server scopes every read to the authenticated tenant. Use
+the signed-in console to edit dashboards, generate sketches, and control devices.
 
 Example discovery request:
 
@@ -328,4 +330,4 @@ cd ~/spark-iot
 bash scripts/deploy_vps.sh
 ```
 
-For automatic production deployment, configure the GitHub repository secrets in `docs/deployment.md`. After that, every push to `main` runs CI first and deploys to the VPS only when CI passes.
+The VPS workflow is disabled. Its source is manual-only and is not a deployment authorization. Do not configure VPS credentials or enable the workflow until the founder approves a separate production design. Treat the historical public addresses above as migration context, not setup instructions.

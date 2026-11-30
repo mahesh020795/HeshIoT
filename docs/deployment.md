@@ -1,5 +1,7 @@
 # HeshIoT Deployment
 
+> **Current deployment: local Docker only.** Use `http://127.0.0.1:5173`; the database, cache, and MQTT broker have no published host ports. Do not follow the legacy public HTTP, port 1883, or automatic deployment examples below. The VPS workflow is disabled; the new deployment source is manual-only and requires an approved CI commit, a pinned SSH host key, and production settings.
+
 This repository supports three workflows:
 
 1. Local development with Docker Compose.
@@ -70,7 +72,7 @@ DNS setup for the temporary Rectronx subdomain:
 | --- | --- | --- | --- |
 | A | `iot` | Your Google Cloud VM external IP | Keep DNS-only if using Cloudflare or another proxy, because MQTT port 1883 is not normal HTTP traffic. |
 
-For VPS use, prefer the deploy script instead of plain Compose. It layers `docker-compose.prod.yml` over `docker-compose.yml`, so PostgreSQL and Valkey are not exposed publicly, and the direct API port 8000 is bound to localhost only. HTTP fallback should use `http://YOUR_VPS_IP/api/v1` through Nginx, while MQTT devices continue to use public port 1883.
+For VPS use, layer `docker-compose.prod.yml` over `docker-compose.yml`. PostgreSQL and Valkey are not exposed publicly, the direct API port 8000 is bound to localhost only, and the dashboard is bound to loopback behind an HTTPS reverse proxy. Do not publish development MQTT. An authenticated TLS MQTT broker with device-specific access controls must be provisioned first; the bundled plaintext firmware is not suitable for production hardware.
 
 ## Repeat deployment from VPS
 
@@ -92,7 +94,7 @@ bash scripts/deploy_vps.sh
 
 ## GitHub Actions production VPS deployment
 
-The workflow `.github/workflows/deploy-vps.yml` deploys automatically after the `ci` workflow passes on the `main` branch. This gives the production path:
+The production workflow is manual and currently disabled on GitHub. When a VPS has been provisioned, release only the reviewed full SHA that passed CI, with an independently verified SSH host key in `VPS_KNOWN_HOSTS`. A missing production `.env` is an error, not a reason to copy the local example.
 
 ```text
 git push origin main
@@ -134,7 +136,7 @@ cat ~/.ssh/spark_iot_github_actions
 
 Copy the private key output into GitHub secret `VPS_SSH_KEY`.
 
-### First automatic deployment after ZIP-based deployments
+### Historical: migration from ZIP-based deployments
 
 If the VPS currently contains a non-git `~/spark-iot` folder from ZIP deployment, `scripts/deploy_vps.sh` safely backs it up and preserves its `.env` before cloning from GitHub.
 
