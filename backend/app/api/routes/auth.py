@@ -44,11 +44,11 @@ def _create_email_verification(db: Session, user: User) -> str:
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     if db.scalar(select(User).where(User.email == payload.email.lower())):
         raise HTTPException(status_code=409, detail={"code": "duplicate_email", "message": "Email already exists"})
-    tenant = Tenant(name=payload.tenant_name, plan_code="pro")
+    tenant = Tenant(name=payload.tenant_name, plan_code="free")
     db.add(tenant)
     db.flush()
     if db.scalar(select(User).where(User.tenant_id == tenant.id, User.is_active)):
-        raise HTTPException(status_code=409, detail={"code": "plan_user_limit", "message": "Pro plan allows 1 active user"})
+        raise HTTPException(status_code=409, detail={"code": "plan_user_limit", "message": "Free plan allows 1 active user"})
     user = User(tenant_id=tenant.id, email=payload.email.lower(), full_name=payload.full_name, password_hash=hash_secret(payload.password))
     db.add(user)
     db.flush()
@@ -63,8 +63,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     db.add(Notification(
         tenant_id=tenant.id,
         user_id=user.id,
-        title="Welcome to Hesh IoT",
-        body="Your Hesh IoT workspace is ready. Create a project, choose a template, add your first board, then generate Arduino code.",
+        title="Welcome to HeshIoT",
+        body="Your HeshIoT workspace is ready. Create a project, choose a template, add your first board, then generate Arduino code.",
     ))
     db.commit()
     db.refresh(user)
@@ -126,7 +126,7 @@ def confirm_password_reset(payload: PasswordResetConfirmRequest, db: Session = D
         tenant_id=user.tenant_id,
         user_id=user.id,
         title="Password updated",
-        body="Your Hesh IoT password was changed. Existing sessions were signed out for safety.",
+        body="Your HeshIoT password was changed. Existing sessions were signed out for safety.",
     ))
     db.commit()
     return StatusResponse(message="Password updated. Sign in with your new password.")
@@ -170,10 +170,10 @@ def confirm_email_verification(payload: EmailVerificationConfirmRequest, db: Ses
         tenant_id=user.tenant_id,
         user_id=user.id,
         title="Email verified",
-        body="Your Hesh IoT workspace is ready. Create your first project to connect a board.",
+        body="Your HeshIoT workspace is ready. Create your first project to connect a board.",
     ))
     db.commit()
-    return StatusResponse(message="Email verified. Your Pro workspace is ready.")
+    return StatusResponse(message="Email verified. Your workspace is ready.")
 
 
 @router.post("/refresh", response_model=TokenResponse)

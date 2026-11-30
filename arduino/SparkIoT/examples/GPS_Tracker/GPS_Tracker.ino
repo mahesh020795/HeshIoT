@@ -21,6 +21,6 @@ void loop() {
 
   if (millis() - lastGpsMs > 3000) {
     lastGpsMs = millis();
-    SparkIoT.setLocation("V0", 3.139, 101.6869, 14, 8);
+    SparkIoT.setLocation("S0", 3.139, 101.6869, 14, 8);
   }
 }

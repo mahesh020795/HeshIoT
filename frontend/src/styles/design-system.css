@@ -5,39 +5,39 @@
 */
 
 :root {
-  --hesh-orange: #f25522;
-  --hesh-ink: #121722;
-  --hesh-cobalt: #2457f5;
-  --hesh-online: #22a865;
-  --hesh-canvas: #f7f6f2;
+  --hesh-orange: #ff5a1f;
+  --hesh-ink: #171b22;
+  --hesh-accent-ink: #343b48;
+  --hesh-online: #176849;
+  --hesh-canvas: #f8f8f8;
 
   --spark-font-sans: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   --spark-bg: var(--hesh-canvas);
   --spark-surface: #ffffff;
   --spark-surface-raised: #ffffff;
-  --spark-surface-muted: #fbfaf7;
-  --spark-border: #e8e4dc;
-  --spark-border-strong: #d8d3c9;
+  --spark-surface-muted: #f8f8f8;
+  --spark-border: #e5e5e5;
+  --spark-border-strong: #d4d4d4;
 
   --spark-text: var(--hesh-ink);
   --spark-text-soft: #343b48;
-  --spark-muted: #687080;
+  --spark-muted: #555f6d;
   --spark-muted-2: #8b93a1;
 
-  --spark-primary: var(--hesh-cobalt);
-  --spark-primary-strong: #1947d1;
-  --spark-primary-soft: #edf2ff;
+  --spark-primary: var(--hesh-accent-ink);
+  --spark-primary-strong: #171b22;
+  --spark-primary-soft: var(--spark-control-hover);
   --spark-success: var(--hesh-online);
-  --spark-success-strong: #147a4b;
-  --spark-success-soft: #eaf8f0;
+  --spark-success-strong: #176849;
+  --spark-success-soft: #e9f6ef;
   --spark-action: var(--hesh-orange);
-  --spark-action-strong: #e95020;
-  --spark-action-soft: #fff0ea;
-  --spark-warning: #f59e0b;
-  --spark-warning-soft: #fffbeb;
-  --spark-danger: #ef4444;
-  --spark-danger-soft: #fff1f2;
+  --spark-action-strong: #f05219;
+  --spark-action-soft: var(--spark-control-hover);
+  --spark-warning: #865100;
+  --spark-warning-soft: #fff3d8;
+  --spark-danger: #ad283b;
+  --spark-danger-soft: #fdeef0;
 
   --spark-radius-xs: 10px;
   --spark-radius-sm: 12px;
@@ -135,7 +135,7 @@ body {
   min-height: var(--spark-control-height, 44px);
   border-radius: var(--spark-radius-sm);
   font-size: 0.9rem;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: -0.01em;
 }
 
@@ -145,7 +145,7 @@ body {
   border-color: var(--hesh-orange);
   background: var(--hesh-orange);
   color: var(--hesh-ink);
-  box-shadow: 0 10px 22px rgba(242, 85, 34, 0.18);
+  box-shadow: none;
 }
 
 .spark-ui .primary:hover,
@@ -154,7 +154,7 @@ body {
   border-color: var(--spark-action-strong);
   background: var(--spark-action-strong);
   color: var(--hesh-ink);
-  box-shadow: 0 12px 26px rgba(242, 85, 34, 0.22);
+  box-shadow: none;
 }
 
 .spark-ui select,
@@ -175,27 +175,27 @@ body {
   width: 100%;
   min-width: 0;
   padding: 0 2.65rem 0 0.95rem;
-  border-color: #dbe7ff;
+  border-color: var(--spark-border-strong);
   border-radius: 16px;
   background:
-    linear-gradient(45deg, transparent 50%, var(--hesh-cobalt) 50%) calc(100% - 1.12rem) 52% / 0.42rem 0.42rem no-repeat,
-    linear-gradient(135deg, var(--hesh-cobalt) 50%, transparent 50%) calc(100% - 0.82rem) 52% / 0.42rem 0.42rem no-repeat,
+    linear-gradient(45deg, transparent 50%, var(--spark-control-focus) 50%) calc(100% - 1.12rem) 52% / 0.42rem 0.42rem no-repeat,
+    linear-gradient(135deg, var(--spark-control-focus) 50%, transparent 50%) calc(100% - 0.82rem) 52% / 0.42rem 0.42rem no-repeat,
     linear-gradient(180deg, var(--spark-surface), #fdfdfc);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
   color: var(--spark-text);
-  font-weight: 850;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui select:hover,
 .spark-ui select.spark-native-select:hover {
-  border-color: #bfdbfe;
+  border-color: var(--spark-border-strong);
 }
 
 .spark-ui select:focus,
 .spark-ui select.spark-native-select:focus {
-  border-color: var(--hesh-cobalt);
+  border-color: var(--spark-control-focus);
   outline: none;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hesh-cobalt) 14%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--spark-control-focus) 14%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .spark-ui button:focus-visible,
@@ -204,7 +204,7 @@ body {
 .spark-ui select:focus-visible,
 .spark-ui textarea:focus-visible,
 .spark-ui [tabindex]:not([tabindex="-1"]):focus-visible {
-  outline: 3px solid var(--hesh-cobalt);
+  outline: 3px solid var(--hesh-accent-ink);
   outline-offset: 2px;
 }
 
@@ -268,7 +268,7 @@ body {
   background: transparent;
   color: var(--spark-muted);
   font-size: 0.92rem;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
   box-shadow: none;
 }
 
@@ -278,8 +278,8 @@ body {
 }
 
 .spark-ui .sidebar nav button.active {
-  background: #edf2ff;
-  color: var(--hesh-cobalt);
+  background: var(--spark-control-selected);
+  color: var(--hesh-accent-ink);
 }
 
 .spark-ui .mobile-nav-toggle {
@@ -313,7 +313,7 @@ body {
   line-height: 1.2;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .app-page-header {
@@ -363,7 +363,7 @@ body {
   align-items: center;
   min-height: 26px;
   padding: 0 var(--spark-space-3);
-  border: 1px solid #dbeafe;
+  border: 1px solid var(--spark-border-strong);
   border-radius: var(--spark-radius-pill);
   background: var(--spark-primary-soft);
 }
@@ -376,7 +376,7 @@ body {
   font-size: var(--spark-page-title);
   line-height: 1.05;
   letter-spacing: -0.055em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
   overflow-wrap: anywhere;
 }
 
@@ -394,7 +394,7 @@ body {
   color: var(--spark-muted);
   font-size: var(--spark-body);
   line-height: 1.6;
-  font-weight: 550;
+  font-weight: var(--hesh-weight-medium);
 }
 
 .spark-ui .top-actions {
@@ -422,7 +422,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .project-switcher select {
@@ -430,7 +430,7 @@ body {
   min-width: 0;
   padding: 0 var(--spark-space-3);
   border-radius: 12px;
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .cockpit-metrics {
@@ -486,7 +486,7 @@ body {
   font-size: 1.08rem;
   line-height: 1.05;
   letter-spacing: -0.04em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -498,7 +498,7 @@ body {
   line-height: 1.25;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .cockpit-simulation-strip {
@@ -595,14 +595,14 @@ body {
   gap: 0.45rem;
   color: #047857;
   font-size: 0.86rem;
-  font-weight: 950;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .setup-summary-status small {
   min-width: 0;
   color: #475569;
   font-size: 0.74rem;
-  font-weight: 760;
+  font-weight: var(--hesh-weight-control);
   line-height: 1.34;
   white-space: nowrap;
   overflow: hidden;
@@ -625,7 +625,7 @@ body {
   padding: 0 var(--spark-space-4);
   border-radius: var(--spark-radius-sm);
   font-size: 0.85rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -705,7 +705,7 @@ body {
   font-size: var(--spark-card-title);
   line-height: 1.2;
   letter-spacing: -0.03em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
 }
 
 .spark-ui .dashboard-toolbar.gemini-action-strip {
@@ -731,16 +731,16 @@ body {
   align-items: center;
   gap: var(--spark-space-3);
   padding: var(--spark-space-3) var(--spark-space-4);
-  border: 1px solid color-mix(in srgb, var(--hesh-cobalt) 24%, white);
+  border: 1px solid color-mix(in srgb, var(--hesh-accent-ink) 24%, white);
   border-radius: var(--spark-radius-md);
-  background: var(--spark-primary-soft);
+  background: #fff0e9;
   color: var(--spark-primary);
 }
 
 .spark-ui .command-status strong {
   color: var(--spark-primary-strong);
   font-size: 0.86rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .command-status small {
@@ -816,7 +816,7 @@ body {
   font-size: var(--spark-card-title);
   line-height: 1.15;
   letter-spacing: -0.035em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
 }
 
 .spark-ui .channel-badge {
@@ -855,7 +855,7 @@ body {
   font-size: clamp(1.35rem, 2vw, 1.75rem);
   line-height: 1;
   letter-spacing: -0.055em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .value-display strong {
@@ -863,7 +863,7 @@ body {
   font-size: clamp(2.2rem, 4vw, 3.6rem);
   line-height: 0.98;
   letter-spacing: -0.065em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
 }
 
 .spark-ui .gauge-chart {
@@ -994,7 +994,7 @@ body {
     margin-right: var(--spark-space-4);
     border: 1px solid var(--spark-border-strong);
     background: var(--spark-surface);
-    color: var(--hesh-cobalt);
+    color: var(--hesh-accent-ink);
   }
 
   .spark-ui .sidebar:not(.mobile-nav-open) nav,
@@ -1129,27 +1129,27 @@ body {
   }
 }
 
-/* Hesh IoT V2 brand layer — shared visual language with the public landing page. */
+/* HeshIoT V2 brand layer — shared visual language with the public landing page. */
 :root {
   --hesh-orange: #ff5a1f;
-  --hesh-orange-deep: #e94716;
+  --hesh-orange-deep: #f05219;
   --hesh-ink: #11161f;
-  --hesh-canvas: #f7f4ee;
-  --spark-bg: #f7f4ee;
-  --spark-surface: #fffdf9;
+  --hesh-canvas: #f8f8f8;
+  --spark-bg: var(--hesh-canvas);
+  --spark-surface: #ffffff;
   --spark-surface-raised: #ffffff;
-  --spark-surface-muted: #f3efe7;
-  --spark-border: #e7dfd4;
-  --spark-border-strong: #d8cfc2;
+  --spark-surface-muted: #f3f3f3;
+  --spark-border: #e5e5e5;
+  --spark-border-strong: #d4d4d4;
   --spark-text: #11161f;
   --spark-text-soft: #303846;
   --spark-muted: #6c7280;
-  --spark-primary: #ff5a1f;
-  --spark-primary-strong: #e94716;
-  --spark-primary-soft: #fff0e9;
+  --spark-primary: var(--hesh-accent-ink);
+  --spark-primary-strong: var(--hesh-ink);
+  --spark-primary-soft: var(--spark-control-hover);
   --spark-action: #ff5a1f;
-  --spark-action-strong: #e94716;
-  --spark-action-soft: #fff0e9;
+  --spark-action-strong: #f05219;
+  --spark-action-soft: var(--spark-control-hover);
   --spark-radius-sm: 14px;
   --spark-radius-md: 18px;
   --spark-radius-lg: 24px;
@@ -1158,15 +1158,15 @@ body {
 }
 
 .spark-ui { background: var(--spark-bg); }
-.spark-ui .sidebar { background: #fffdf9; border-right-color: var(--spark-border); }
+.spark-ui .sidebar { background: #ffffff; border-right-color: var(--spark-border); }
 .spark-ui .brand { border-bottom-color: var(--spark-border); }
 .spark-ui .brand strong { color: var(--hesh-ink); }
 .spark-ui .brand div > span { color: #747b87; }
 .spark-ui .sidebar nav { padding-top: 1.5rem; }
 .spark-ui .sidebar nav button { color: #5f6877; border-radius: 14px; }
-.spark-ui .sidebar nav button:hover { color: var(--hesh-ink); background: #f4efe7; }
-.spark-ui .sidebar nav button.active { color: var(--hesh-ink); background: var(--hesh-orange); box-shadow: 0 10px 24px rgba(255,90,31,.24); }
-.spark-ui .session-card, .spark-ui .workspace-card, .spark-ui .responsive-card, .spark-ui .qa-card { margin-left: 1rem; margin-right: 1rem; border-color: var(--spark-border); background: #f7f2ea; box-shadow: none; }
+.spark-ui .sidebar nav button:hover { color: var(--hesh-ink); background: #f2f2f2; }
+.spark-ui .sidebar nav button.active { color: var(--hesh-ink); background: transparent; box-shadow: none; }
+.spark-ui .session-card, .spark-ui .workspace-card, .spark-ui .responsive-card, .spark-ui .qa-card { margin-left: 1rem; margin-right: 1rem; border-color: var(--spark-border); background: #f6f6f6; box-shadow: none; }
 .spark-ui .session-card strong, .spark-ui .workspace-card strong, .spark-ui .responsive-card strong, .spark-ui .qa-card strong { color: var(--hesh-ink); }
 .spark-ui .session-card small, .spark-ui .workspace-card small, .spark-ui .responsive-card small, .spark-ui .qa-card small { color: #747b87; }
 .spark-ui main, .spark-ui .dashboard-main { background: var(--spark-bg); }
@@ -1174,21 +1174,20 @@ body {
 .spark-ui .topbar h1, .spark-ui .overview-hero h2 { color: var(--hesh-ink); letter-spacing: -.06em; }
 .spark-ui .topbar p, .spark-ui .overview-hero p, .spark-ui .panel p { color: var(--spark-muted); }
 .spark-ui .panel, .spark-ui .widget, .spark-ui .data-history-panel, .spark-ui .notification-inbox, .spark-ui .device-card, .spark-ui .settings-card { border-color: var(--spark-border); border-radius: var(--spark-radius-lg); background: var(--spark-surface); box-shadow: var(--spark-shadow-card); }
-.spark-ui .overview-hero, .spark-ui .support-hero, .spark-ui .template-library-card, .spark-ui .provisioning-card, .spark-ui .live-connection-card, .spark-ui .live-topic-card, .spark-ui .live-values-panel, .spark-ui .command-monitor-panel { border-color: var(--spark-border); border-radius: var(--spark-radius-xl); background: linear-gradient(135deg, #fffdf9 0%, #fffaf5 62%, #fff 100%); box-shadow: var(--spark-shadow-card); }
-.spark-ui .overview-hero::after { background: radial-gradient(circle, rgba(255,90,31,.18), transparent 68%); }
+.spark-ui .overview-hero, .spark-ui .support-hero, .spark-ui .template-library-card, .spark-ui .provisioning-card, .spark-ui .live-connection-card, .spark-ui .live-topic-card, .spark-ui .live-values-panel, .spark-ui .command-monitor-panel { border-color: var(--spark-border); border-radius: var(--spark-radius-xl); background: var(--spark-surface); box-shadow: var(--spark-shadow-card); }
+.spark-ui .overview-hero::after { background: none; }
 .spark-ui .overview-metric { border-color: var(--spark-border); background: rgba(255,255,255,.76); box-shadow: 0 12px 30px rgba(17,22,31,.06); }
 .spark-ui .overview-metric.orange > span, .spark-ui .overview-metric.blue > span { color: var(--hesh-orange); background: var(--spark-primary-soft); }
 .spark-ui .section-kicker, .spark-ui .panel-title svg, .spark-ui .settings-card svg, .spark-ui .device-card .panel-title svg { color: var(--hesh-orange); }
-.spark-ui .design-system-badge, .spark-ui .template-board-badge { border-color: #ffd3c1; background: var(--spark-primary-soft); color: var(--hesh-orange-deep); }
-.spark-ui .primary, .spark-ui .action-button.primary, .spark-ui .template-open-button { background: var(--hesh-orange); border-color: var(--hesh-orange); color: var(--hesh-ink); box-shadow: 0 12px 24px rgba(255,90,31,.2); }
-.spark-ui .primary:hover, .spark-ui .action-button.primary:hover, .spark-ui .template-open-button:hover { background: var(--hesh-orange-deep); border-color: var(--hesh-orange-deep); color: #fff; }
-.spark-ui button:hover { border-color: var(--hesh-orange); color: var(--hesh-orange-deep); }
-.spark-ui select, .spark-ui select.spark-native-select { border-color: var(--spark-border-strong); background-color: #fffdf9; }
-.spark-ui select:focus, .spark-ui select.spark-native-select:focus, .spark-ui input:focus, .spark-ui textarea:focus { border-color: var(--hesh-orange) !important; box-shadow: 0 0 0 4px rgba(255,90,31,.14); }
+.spark-ui .design-system-badge, .spark-ui .template-board-badge { border-color: var(--spark-border-strong); background: var(--spark-primary-soft); color: var(--spark-text-soft); }
+.spark-ui .primary, .spark-ui .action-button.primary, .spark-ui .template-open-button { background: var(--hesh-orange); border-color: var(--hesh-orange); color: var(--hesh-ink); box-shadow: none; }
+.spark-ui .primary:hover, .spark-ui .action-button.primary:hover, .spark-ui .template-open-button:hover { background: var(--spark-action-strong); border-color: var(--spark-action-strong); color: var(--hesh-ink); }
+.spark-ui button:hover { border-color: var(--spark-border-strong); color: var(--spark-text); }
+.spark-ui select, .spark-ui select.spark-native-select { border-color: var(--spark-border-strong); background-color: #ffffff; }
+.spark-ui select:focus, .spark-ui select.spark-native-select:focus, .spark-ui input:focus, .spark-ui textarea:focus { border-color: var(--spark-control-focus) !important; box-shadow: 0 0 0 3px rgb(85 85 85 / 14%); }
 .spark-ui .status-dot, .spark-ui .online-dot { background: var(--hesh-orange); }
 .spark-ui .hesh-brand .hesh-wordmark strong { color: var(--hesh-ink); }
 .spark-ui .hesh-brand .hesh-wordmark .hesh-word-iot { color: var(--hesh-orange); }
-.spark-ui .hesh-circuit { color: var(--hesh-orange); }
 
 /* Devices + Board Test standardization: board testing and provisioning surfaces. */
 .spark-ui .device-system-page,
@@ -1211,7 +1210,7 @@ body {
   width: 320px;
   height: 320px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(37, 99, 235, 0.08), transparent 68%);
+  background: none;
   pointer-events: none;
 }
 
@@ -1243,7 +1242,7 @@ body {
 .spark-ui .library-toolbar strong {
   color: var(--spark-text);
   font-size: 0.95rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .library-toolbar span {
@@ -1278,7 +1277,7 @@ body {
   height: 46px;
   display: grid;
   place-items: center;
-  border: 1px solid #dbeafe;
+  border: 1px solid var(--spark-border-strong);
   border-radius: 15px;
   background: var(--spark-primary-soft);
   color: var(--spark-primary);
@@ -1290,14 +1289,14 @@ body {
   font-size: 1rem;
   line-height: 1.15;
   letter-spacing: -0.03em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
 }
 
 .spark-ui .provisioning-card-head p {
   margin: 0;
   color: var(--spark-muted);
   font-size: var(--spark-small);
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .pill,
@@ -1314,7 +1313,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .online-pill {
@@ -1324,7 +1323,7 @@ body {
 }
 
 .spark-ui .mode-pill {
-  border-color: color-mix(in srgb, var(--hesh-cobalt) 24%, white);
+  border-color: color-mix(in srgb, var(--hesh-accent-ink) 24%, white);
   background: var(--spark-primary-soft);
   color: var(--spark-primary-strong);
 }
@@ -1368,7 +1367,7 @@ body {
   color: var(--spark-text);
   font-size: 1.05rem;
   letter-spacing: -0.04em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1379,7 +1378,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .provisioning-secret {
@@ -1397,7 +1396,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .provisioning-secret span svg,
@@ -1464,7 +1463,7 @@ body {
   border-color: var(--hesh-orange);
   background: var(--hesh-orange);
   color: var(--hesh-ink);
-  box-shadow: 0 10px 22px rgba(242, 85, 34, 0.18);
+  box-shadow: none;
 }
 
 .spark-ui .entity-card-actions button.entity-edit-button:hover,
@@ -1472,7 +1471,7 @@ body {
   border-color: var(--spark-action-strong);
   background: var(--spark-action-strong);
   color: var(--hesh-ink);
-  box-shadow: 0 12px 26px rgba(242, 85, 34, 0.22);
+  box-shadow: none;
 }
 
 .spark-ui .entity-delete-button {
@@ -1499,7 +1498,7 @@ body {
   font-size: var(--spark-text-xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .entity-edit-form input,
@@ -1531,7 +1530,7 @@ body {
   gap: 0.4rem;
   color: var(--spark-muted);
   font-size: var(--spark-small);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .project-create-grid input,
@@ -1580,7 +1579,7 @@ body {
   gap: 0.4rem;
   color: var(--spark-muted);
   font-size: var(--spark-small);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .device-create-grid input,
@@ -1607,7 +1606,7 @@ body {
   background: var(--spark-surface);
   color: var(--spark-muted);
   font-size: var(--spark-small);
-  font-weight: 850;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .project-create-state.saved,
@@ -1627,7 +1626,7 @@ body {
 .spark-ui .token-rotation-state {
   color: var(--spark-muted);
   font-size: var(--spark-small);
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
   line-height: 1.35;
 }
 
@@ -1653,7 +1652,7 @@ body {
 
 .spark-ui .provisioning-safety-card strong {
   color: var(--spark-text);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .live-system-grid {
@@ -1670,9 +1669,7 @@ body {
   padding: var(--spark-space-5);
   border: 1px solid var(--spark-border-strong);
   border-radius: var(--spark-radius-xl);
-  background:
-    linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(255, 255, 255, 0) 45%),
-    var(--spark-surface);
+  background: var(--spark-surface);
   box-shadow: var(--spark-shadow-soft);
 }
 
@@ -1739,7 +1736,7 @@ body {
   margin-bottom: 5px;
   color: var(--spark-text);
   font-size: 0.95rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .proof-step p {
@@ -1796,14 +1793,14 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .board-health-item strong {
   margin-top: 0.15rem;
   color: var(--spark-text);
   font-size: 0.95rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .live-connection-card,
@@ -1820,7 +1817,7 @@ body {
   align-items: center;
   gap: var(--spark-space-2);
   color: var(--spark-text);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   cursor: pointer;
   list-style: none;
 }
@@ -1877,7 +1874,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .quick-test-command-grid code {
@@ -1902,7 +1899,7 @@ body {
   background: var(--spark-surface);
   color: var(--spark-text);
   font-size: var(--spark-label);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   box-shadow: none;
 }
 
@@ -1925,7 +1922,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .quick-test-status.published {
@@ -1974,7 +1971,7 @@ body {
 .spark-ui .board-troubleshooting-card strong {
   color: var(--spark-text);
   font-size: 0.9rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .board-troubleshooting-card span {
@@ -2018,7 +2015,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .connection-line button {
@@ -2046,14 +2043,14 @@ body {
   gap: var(--spark-space-2);
   margin-top: var(--spark-space-4);
   padding: var(--spark-space-4);
-  border: 1px solid #bfdbfe;
+  border: 1px solid #ebaf96;
   border-radius: var(--spark-radius-md);
-  background: var(--spark-primary-soft);
+  background: #fff0e9;
 }
 
 .spark-ui .command-test-note strong {
   color: var(--spark-text);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .command-test-note span {
@@ -2076,7 +2073,7 @@ body {
 
 .spark-ui .live-value-card small {
   color: var(--spark-muted);
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .command-log-row {
@@ -2107,7 +2104,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   white-space: nowrap;
 }
 
@@ -2125,13 +2122,13 @@ body {
 
 .spark-ui .command-log-row strong {
   color: var(--spark-text);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .command-log-row time {
   color: var(--spark-muted);
   font-size: var(--spark-small);
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
   white-space: nowrap;
 }
 
@@ -2220,7 +2217,7 @@ body {
   font-size: var(--spark-section-title);
   line-height: 1.08;
   letter-spacing: -0.05em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
   overflow-wrap: anywhere;
 }
 
@@ -2230,7 +2227,7 @@ body {
   color: var(--spark-muted);
   font-size: var(--spark-body);
   line-height: 1.55;
-  font-weight: 550;
+  font-weight: var(--hesh-weight-medium);
 }
 
 .spark-ui .wizard-stats {
@@ -2259,7 +2256,7 @@ body {
   line-height: 1.25;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .wizard-stats strong {
@@ -2267,7 +2264,7 @@ body {
   font-size: 1.05rem;
   line-height: 1;
   letter-spacing: -0.04em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .wizard-stats .save-state.saved {
@@ -2283,8 +2280,8 @@ body {
 }
 
 .spark-ui .wizard-stats .save-state.saving {
-  border-color: #bfdbfe;
-  background: var(--spark-primary-soft);
+  border-color: #ebaf96;
+  background: #fff0e9;
   color: var(--spark-primary);
 }
 
@@ -2296,16 +2293,16 @@ body {
 
 .spark-ui .studio-edit-action {
   min-height: var(--spark-control-height);
-  border: 1px solid #bfd0ff;
+  border: 1px solid var(--spark-border-strong);
   background: var(--spark-primary-soft);
-  color: var(--spark-primary-strong);
+  color: var(--spark-text);
   box-shadow: none;
 }
 
 .spark-ui .studio-edit-action:hover {
-  border-color: var(--spark-primary);
-  background: #e2eaff;
-  color: var(--spark-primary-strong);
+  border-color: var(--spark-border-strong);
+  background: var(--spark-control-hover);
+  color: var(--spark-text);
   box-shadow: none;
 }
 
@@ -2377,14 +2374,14 @@ body {
   font-size: 0.88rem;
   line-height: 1.15;
   letter-spacing: -0.02em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .wizard-step .step-copy small {
   color: var(--spark-muted-2);
   font-size: 0.72rem;
   line-height: 1.25;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
   white-space: nowrap;
 }
 
@@ -2395,20 +2392,20 @@ body {
 }
 
 .spark-ui .wizard-step.active {
-  background: var(--spark-primary);
-  color: #ffffff;
-  box-shadow: 0 14px 30px rgba(37, 99, 235, 0.18);
+  background: var(--spark-control-selected);
+  color: var(--spark-text);
+  box-shadow: none;
 }
 
 .spark-ui .wizard-step.active .step-icon {
-  border-color: rgba(255, 255, 255, 0.32);
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
+  border-color: var(--spark-border-strong);
+  background: var(--spark-surface);
+  color: var(--spark-text);
 }
 
 .spark-ui .wizard-step.active .step-copy strong,
 .spark-ui .wizard-step.active .step-copy small {
-  color: #ffffff;
+  color: var(--spark-text);
 }
 
 .spark-ui .studio-panel,
@@ -2432,7 +2429,7 @@ body {
   border-radius: var(--spark-radius-md);
   background: var(--spark-danger-soft);
   color: #991b1b;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .device-binding-panel {
@@ -2452,7 +2449,7 @@ body {
   width: 42px;
   height: 42px;
   padding: 10px;
-  border: 1px solid #dbeafe;
+  border: 1px solid var(--spark-border-strong);
   border-radius: 14px;
   background: var(--spark-primary-soft);
   color: var(--spark-primary);
@@ -2470,7 +2467,7 @@ body {
   color: var(--spark-text);
   font-size: 0.98rem;
   line-height: 1.2;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .device-binding-panel p {
@@ -2482,19 +2479,19 @@ body {
 }
 
 .spark-ui .device-binding-panel.bound {
-  border-color: #bfdbfe;
-  background: #f8fbff;
+  border-color: var(--spark-border-strong);
+  background: #ffffff;
 }
 
 .spark-ui .device-binding-panel.bound > svg {
-  border-color: #dbeafe;
+  border-color: var(--spark-border-strong);
   background: var(--spark-primary-soft);
   color: var(--spark-primary);
 }
 
 .spark-ui .device-binding-panel.needs-binding {
-  border-color: #bfdbfe;
-  background: #f8fbff;
+  border-color: var(--spark-border-strong);
+  background: #ffffff;
 }
 
 .spark-ui .setup-hero,
@@ -2534,7 +2531,7 @@ body {
   font-size: var(--spark-section-title);
   line-height: 1.1;
   letter-spacing: -0.05em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
 }
 
 .spark-ui .setup-hero p,
@@ -2581,7 +2578,7 @@ body {
   color: var(--spark-text);
   font-size: 1.05rem;
   line-height: 1;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .setup-metrics small,
@@ -2592,7 +2589,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .studio-section {
@@ -2620,7 +2617,7 @@ body {
   margin: 0;
   color: var(--spark-text);
   font-size: var(--spark-card-title);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
 }
 
 .spark-ui .studio-section label {
@@ -2630,7 +2627,7 @@ body {
   font-size: var(--spark-label);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .template-fields,
@@ -2666,13 +2663,13 @@ body {
 .spark-ui .widget-library-group-title strong {
   color: var(--spark-text);
   font-size: 0.85rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
 }
 
 .spark-ui .widget-library-group-title small {
   color: var(--spark-muted);
   font-size: 0.74rem;
-  font-weight: 750;
+  font-weight: var(--hesh-weight-heading);
   line-height: 1.35;
 }
 
@@ -2697,7 +2694,7 @@ body {
 
 .spark-ui .simulator-event-preview strong {
   font-size: 0.88rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .simulator-event-preview code {
@@ -2713,7 +2710,7 @@ body {
 .spark-ui .simulator-event-preview small {
   color: var(--spark-muted);
   font-size: 0.76rem;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .quick-template-card,
@@ -2744,7 +2741,7 @@ body {
 .spark-ui .simulator-grid strong {
   color: var(--spark-text);
   font-size: 0.9rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .quick-template-card small,
@@ -2753,7 +2750,7 @@ body {
   color: var(--spark-muted);
   font-size: 0.78rem;
   line-height: 1.35;
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .format-guide {
@@ -2810,9 +2807,7 @@ body {
   padding: var(--spark-space-5);
   border: 1px solid var(--spark-border-strong);
   border-radius: var(--spark-radius-xl);
-  background:
-    linear-gradient(135deg, rgba(37, 99, 235, 0.07), rgba(255, 255, 255, 0) 42%),
-    var(--spark-surface);
+  background: var(--spark-surface);
   box-shadow: var(--spark-shadow-sm);
 }
 
@@ -2855,7 +2850,7 @@ body {
 .spark-ui .firmware-metadata-grid small {
   color: var(--spark-muted);
   font-size: 0.7rem;
-  font-weight: 850;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -2920,7 +2915,7 @@ body {
   background: var(--spark-primary-soft);
   color: var(--spark-primary);
   font-size: 0.76rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .firmware-install-card strong {
@@ -2982,7 +2977,7 @@ body {
   border-radius: 16px;
   background: var(--stream-color, var(--spark-primary));
   color: #ffffff;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: -0.04em;
   box-shadow: none;
 }
@@ -2998,7 +2993,7 @@ body {
   color: var(--spark-text);
   font-size: 1rem;
   letter-spacing: -0.03em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .stream-meta,
@@ -3020,7 +3015,7 @@ body {
   font-size: 0.68rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3114,7 +3109,7 @@ body {
 }
 
 .spark-ui .builder-cell.selected {
-  outline: 3px solid color-mix(in srgb, var(--hesh-cobalt) 25%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--hesh-accent-ink) 25%, transparent);
   outline-offset: 3px;
 }
 
@@ -3144,13 +3139,13 @@ body {
 
 .spark-ui .selected-widget-card strong {
   color: var(--spark-text);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .selected-widget-card span {
   color: var(--spark-muted);
   font-size: var(--spark-small);
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .inspector-actions,
@@ -3401,7 +3396,7 @@ body {
   font-size: var(--spark-title-xl);
   line-height: 1.08;
   letter-spacing: -0.035em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-heading);
   overflow-wrap: break-word;
   word-break: normal;
   hyphens: auto;
@@ -3417,7 +3412,7 @@ body {
   color: var(--spark-muted);
   font-size: var(--spark-text-md);
   line-height: 1.58;
-  font-weight: 550;
+  font-weight: var(--hesh-weight-medium);
 }
 
 .spark-ui .cockpit-kicker-row {
@@ -3459,7 +3454,7 @@ body {
   height: var(--spark-control-height);
   min-height: var(--spark-control-height);
   font-size: var(--spark-text-md);
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui.dashboard-shell .cockpit-metrics {
@@ -3825,9 +3820,9 @@ body {
   gap: var(--spark-space-3);
   margin-top: var(--spark-space-5);
   padding: 0.75rem 0.9rem;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #ebaf96;
   border-radius: var(--spark-radius-md);
-  background: var(--spark-primary-soft);
+  background: #fff0e9;
   color: var(--spark-primary);
 }
 
@@ -3899,7 +3894,7 @@ body {
   padding: 0.85rem 1rem;
   border: 1px solid var(--spark-border);
   border-radius: var(--spark-radius-lg);
-  background: linear-gradient(180deg, #ffffff, #f8fbff);
+  background: #ffffff;
   box-shadow: 0 14px 30px rgba(15, 23, 42, 0.045);
 }
 
@@ -3909,7 +3904,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #dbeafe;
+  border: 1px solid var(--spark-border-strong);
   border-radius: 0.95rem;
   background: var(--spark-primary-soft);
   color: var(--spark-primary);
@@ -3926,7 +3921,7 @@ body {
   font-size: var(--spark-text-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 950;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .premium-schedule-field input,
@@ -3937,7 +3932,7 @@ body {
   border-radius: 0.95rem;
   border-color: #dbe5f2;
   background: #ffffff;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
   color: var(--spark-text);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
@@ -3963,7 +3958,7 @@ body {
   font-size: var(--spark-text-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .schedule-form-grid input,
@@ -3988,7 +3983,7 @@ body {
   font-size: var(--spark-text-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .schedule-topic-preview code,
@@ -3998,7 +3993,7 @@ body {
   padding: 0.75rem;
   border: 1px solid var(--spark-border);
   border-radius: var(--spark-radius-sm);
-  background: #f8fafc;
+  background: #f8f8f8;
   color: var(--spark-text-soft);
   font-size: 0.78rem;
   line-height: 1.45;
@@ -4014,7 +4009,7 @@ body {
 .spark-ui .schedule-create-state {
   color: var(--spark-muted);
   font-size: var(--spark-text-sm);
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .schedule-create-state.saved {
@@ -4043,7 +4038,7 @@ body {
 .spark-ui .schedule-guardrail-list strong {
   color: var(--spark-text);
   font-size: 0.92rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .schedule-guardrail-list small {
@@ -4077,7 +4072,7 @@ body {
 .spark-ui .schedule-card-head small {
   color: var(--spark-muted);
   font-size: var(--spark-text-sm);
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .schedule-icon {
@@ -4085,7 +4080,7 @@ body {
   height: 44px;
   display: grid;
   place-items: center;
-  border: 1px solid #dbeafe;
+  border: 1px solid var(--spark-border-strong);
   border-radius: 15px;
   background: var(--spark-primary-soft);
   color: var(--spark-primary);
@@ -4107,7 +4102,7 @@ body {
   font-size: clamp(1.8rem, 4vw, 2.8rem);
   line-height: 1;
   letter-spacing: -0.06em;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .schedule-time-row span {
@@ -4115,7 +4110,7 @@ body {
   font-size: var(--spark-text-sm);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   overflow-wrap: anywhere;
 }
 
@@ -4140,14 +4135,14 @@ body {
   font-size: var(--spark-text-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .schedule-command-row strong {
   min-width: 0;
   color: var(--spark-text);
   font-size: 0.95rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   overflow-wrap: anywhere;
 }
 
@@ -4192,7 +4187,7 @@ body {
   margin: 0;
   color: var(--spark-muted);
   line-height: 1.45;
-  font-weight: 760;
+  font-weight: var(--hesh-weight-control);
   overflow-wrap: anywhere;
 }
 
@@ -4219,7 +4214,7 @@ body {
 .spark-ui .settings-state-row strong {
   color: var(--spark-text);
   font-size: 0.95rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .push-state-row span,
@@ -4300,7 +4295,7 @@ body {
 .spark-ui .plan-tier-card span {
   color: var(--spark-muted);
   font-size: var(--spark-text-xs);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -4309,7 +4304,7 @@ body {
   min-width: 0;
   color: var(--spark-text);
   font-size: var(--spark-text-sm);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -4326,7 +4321,7 @@ body {
 .spark-ui .current-plan-box span {
   color: var(--spark-muted);
   font-size: var(--spark-text-xs);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -4334,14 +4329,14 @@ body {
 .spark-ui .current-plan-box strong {
   color: var(--spark-text);
   font-size: 1.65rem;
-  font-weight: 950;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: -0.04em;
 }
 
 .spark-ui .current-plan-box em {
   color: var(--spark-blue);
   font-style: normal;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .security-item {
@@ -4366,7 +4361,7 @@ body {
 
 .spark-ui .security-item strong {
   color: var(--spark-text);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .security-item small {
@@ -4398,20 +4393,20 @@ body {
 
 .spark-ui .plan-tier-card.active {
   border-color: var(--spark-blue);
-  background: #eff6ff;
-  box-shadow: 0 18px 42px rgba(37, 99, 235, 0.12);
+  background: var(--spark-control-selected);
+  box-shadow: none;
 }
 
 .spark-ui .plan-tier-card strong {
   color: var(--spark-text);
   font-size: 1.2rem;
-  font-weight: 950;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .plan-tier-card em {
   color: var(--spark-text);
   font-style: normal;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .plan-tier-card p,
@@ -4422,7 +4417,7 @@ body {
 }
 
 .spark-ui .plan-tier-card small {
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
 }
 
 @media (max-width: 1180px) {
@@ -4484,7 +4479,7 @@ body {
 }
 
 /*
-  Hesh IoT Product UI Standard v4
+  HeshIoT Product UI Standard v4
   Final authoritative layer for student-to-business operations. Keep global
   rhythm here: typography, dashboard header sizing, KPI containment, project
   card metrics, and shared operational widget anatomy.
@@ -4629,9 +4624,7 @@ body {
 }
 
 .spark-ui .spark-widget-card::after {
-  height: 2px;
-  background: var(--hesh-cobalt);
-  opacity: 0.76;
+  display: none;
 }
 
 .spark-ui .spark-widget-card .widget-header {
@@ -4646,9 +4639,9 @@ body {
   width: 2.7rem;
   height: 2.7rem;
   border-radius: 0.95rem;
-  background: var(--spark-primary-soft);
-  color: var(--hesh-cobalt);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hesh-cobalt) 18%, white);
+  background: var(--spark-surface-muted);
+  color: var(--spark-text-soft);
+  box-shadow: inset 0 0 0 1px var(--spark-border);
 }
 
 .spark-ui .spark-widget-card .widget-title-wrap > span {
@@ -4767,7 +4760,7 @@ body {
   gap: 0.45rem;
   color: #334155;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
   line-height: 1.25;
 }
 
@@ -4829,13 +4822,13 @@ body {
   gap: 0.45rem;
   color: #9a3412;
   font-size: 0.82rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .launch-wizard-status small {
   color: #475569;
   font-size: 0.75rem;
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
   line-height: 1.35;
 }
 
@@ -4844,7 +4837,7 @@ body {
   gap: 0.78rem;
   padding: 0.9rem;
   border-radius: 18px;
-  background: #f8fafc;
+  background: #f8f8f8;
   border: 1px solid #dbe8f7;
 }
 
@@ -4860,7 +4853,7 @@ body {
   gap: 0.3rem;
   color: #64748b;
   font-size: 0.68rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: 0.075em;
   text-transform: uppercase;
 }
@@ -4876,7 +4869,7 @@ body {
   background: var(--spark-surface);
   color: var(--spark-text);
   font-size: 0.82rem;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .account-quickstart-card > button {
@@ -4890,9 +4883,9 @@ body {
   background: var(--hesh-orange);
   color: var(--hesh-ink);
   font-size: 0.82rem;
-  font-weight: 950;
+  font-weight: var(--hesh-weight-control);
   cursor: pointer;
-  box-shadow: 0 10px 22px rgba(242, 85, 34, 0.18);
+  box-shadow: none;
 }
 
 .spark-ui .account-quickstart-card > button.primary:hover {
@@ -4909,7 +4902,7 @@ body {
 .spark-ui .account-quickstart-error {
   color: #dc2626;
   font-size: 0.76rem;
-  font-weight: 850;
+  font-weight: var(--hesh-weight-control);
   line-height: 1.35;
 }
 
@@ -4929,7 +4922,7 @@ body {
   align-items: start;
   padding: 0.85rem;
   border-radius: 18px;
-  background: #f8fafc;
+  background: #f8f8f8;
   border: 1px solid #e2e8f0;
 }
 
@@ -4938,9 +4931,9 @@ body {
   height: 2.25rem;
   padding: 0.5rem;
   border-radius: 0.9rem;
-  color: #2563eb;
-  background: #eff6ff;
-  box-shadow: inset 0 0 0 1px #dbeafe;
+  color: var(--hesh-accent-ink);
+  background: var(--spark-control-selected);
+  box-shadow: inset 0 0 0 1px var(--spark-border-strong);
 }
 
 .spark-ui .launch-wizard-step-number {
@@ -4949,7 +4942,7 @@ body {
   right: 0.72rem;
   color: #94a3b8;
   font-size: 0.7rem;
-  font-weight: 950;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: 0.08em;
 }
 
@@ -4976,7 +4969,7 @@ body {
   margin-top: 0.16rem;
   color: #64748b;
   font-size: 0.72rem;
-  font-weight: 750;
+  font-weight: var(--hesh-weight-control);
   line-height: 1.35;
 }
 
@@ -4991,15 +4984,15 @@ body {
   border: 1px solid #dbe8f7;
   border-radius: 13px;
   background: #ffffff;
-  color: #1d4ed8;
+  color: var(--hesh-accent-ink);
   font-size: 0.76rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   cursor: pointer;
 }
 
 .spark-ui .launch-wizard-step button:hover {
-  border-color: #bfdbfe;
-  background: #eff6ff;
+  border-color: var(--spark-border-strong);
+  background: var(--spark-control-hover);
 }
 
 .spark-ui .board-readiness-checklist {
@@ -5038,14 +5031,14 @@ body {
   align-items: start;
   padding: 0.82rem;
   border-radius: 16px;
-  background: #f8fafc;
+  background: #f8f8f8;
   border: 1px solid #e2e8f0;
 }
 
 .spark-ui .readiness-steps svg {
   grid-row: 1 / span 2;
   margin-top: 0.1rem;
-  color: #2563eb;
+  color: var(--hesh-accent-ink);
 }
 
 .spark-ui .readiness-steps strong,
@@ -5105,20 +5098,20 @@ body {
   grid-template-columns: auto auto minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.72rem 1.05rem;
-  border-color: color-mix(in srgb, var(--hesh-cobalt) 18%, white);
+  border-color: color-mix(in srgb, var(--hesh-accent-ink) 18%, white);
   border-radius: 16px;
   background: var(--spark-surface-muted);
 }
 
 .spark-ui.dashboard-shell .cockpit-simulation-strip strong {
-  color: var(--hesh-cobalt);
+  color: var(--hesh-accent-ink);
   font-size: 0.85rem;
 }
 
 .spark-ui.dashboard-shell .cockpit-simulation-strip span {
   color: #94a3b8;
   font-size: 0.83rem;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui.dashboard-shell .product-header-grid .spark-page-header-selector {
@@ -5154,8 +5147,9 @@ body {
 
 .spark-ui .spark-select-trigger:hover,
 .spark-ui .spark-select-trigger[aria-expanded="true"] {
-  border-color: var(--hesh-cobalt);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hesh-cobalt) 14%, transparent);
+  border-color: var(--spark-border-strong);
+  background: var(--spark-control-hover);
+  box-shadow: none;
 }
 
 .spark-ui .spark-select-trigger strong {
@@ -5164,7 +5158,7 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 1rem;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   letter-spacing: -0.025em;
 }
 
@@ -5187,12 +5181,12 @@ body {
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
-  font-weight: 850;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui .spark-select-trigger svg {
   flex: 0 0 auto;
-  color: var(--hesh-cobalt);
+  color: var(--spark-text-soft);
   transition: transform 140ms ease;
 }
 
@@ -5211,7 +5205,7 @@ body {
   padding: 0.45rem;
   border: 1px solid var(--spark-border-strong);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--spark-surface) 98%, transparent);
+  background: var(--spark-surface);
   box-shadow: 0 22px 54px rgba(15, 23, 42, 0.16);
 }
 
@@ -5225,22 +5219,22 @@ body {
   background: transparent;
   color: var(--spark-text);
   font-size: 0.95rem;
-  font-weight: 850;
+  font-weight: var(--hesh-weight-control);
   text-align: left;
 }
 
 .spark-ui .spark-select-option:hover {
-  background: var(--spark-primary-soft);
-  color: var(--hesh-cobalt);
+  background: var(--spark-control-hover);
+  color: var(--spark-text);
 }
 
 .spark-ui .spark-select-option.selected {
-  background: var(--spark-primary-soft);
-  color: var(--hesh-cobalt);
+  background: var(--spark-control-selected);
+  color: var(--spark-text);
 }
 
 .spark-ui .spark-select-option svg {
-  color: var(--hesh-cobalt);
+  color: var(--spark-text);
 }
 
 .spark-ui .spark-select-native-proxy {
@@ -5294,8 +5288,8 @@ body {
   min-width: min(42rem, 100%);
   min-height: 72px;
   border-radius: 16px;
-  border-color: color-mix(in srgb, var(--hesh-cobalt) 22%, white);
-  background: var(--spark-primary-soft);
+  border-color: color-mix(in srgb, var(--hesh-accent-ink) 22%, white);
+  background: #fff0e9;
 }
 
 .spark-ui.dashboard-shell .dashboard-toolbar.gemini-action-strip .command-status strong {
@@ -5304,18 +5298,18 @@ body {
 }
 
 .spark-ui.dashboard-shell .dashboard-toolbar.gemini-action-strip .command-status small {
-  color: var(--hesh-cobalt);
+  color: var(--hesh-accent-ink);
   font-size: 0.73rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui.dashboard-shell .dashboard-toolbar.gemini-action-strip .action-button {
   min-height: 54px;
   padding-inline: 1.35rem;
   border-radius: 14px;
-  font-weight: 850;
+  font-weight: var(--hesh-weight-control);
 }
 
 @media (max-width: 1180px) {
@@ -5379,18 +5373,18 @@ body {
   border-color: var(--spark-border-strong) !important;
   border-radius: 16px !important;
   background:
-    linear-gradient(45deg, transparent 50%, var(--hesh-cobalt) 50%) calc(100% - 1.12rem) 52% / 0.42rem 0.42rem no-repeat,
-    linear-gradient(135deg, var(--hesh-cobalt) 50%, transparent 50%) calc(100% - 0.82rem) 52% / 0.42rem 0.42rem no-repeat,
+    linear-gradient(45deg, transparent 50%, var(--spark-control-focus) 50%) calc(100% - 1.12rem) 52% / 0.42rem 0.42rem no-repeat,
+    linear-gradient(135deg, var(--spark-control-focus) 50%, transparent 50%) calc(100% - 0.82rem) 52% / 0.42rem 0.42rem no-repeat,
     linear-gradient(180deg, var(--spark-surface), #fdfdfc) !important;
   color: var(--spark-text);
-  font-weight: 850;
+  font-weight: var(--hesh-weight-control);
 }
 
 .spark-ui select:not([multiple]):focus {
-  border-color: var(--hesh-cobalt) !important;
-  outline: 3px solid var(--hesh-cobalt);
+  border-color: var(--spark-control-focus) !important;
+  outline: 3px solid var(--spark-control-focus);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hesh-cobalt) 14%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--spark-control-focus) 14%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .spark-ui .confirm-dialog-backdrop {
@@ -5473,7 +5467,7 @@ body {
   border-radius: 16px;
   background: #ffffff;
   color: var(--spark-text);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   box-shadow: none;
 }
 
@@ -5623,31 +5617,31 @@ body {
 }
 
 .spark-ui.dashboard-shell .dashboard-connection-status.partial {
-  border-color: #fed7aa;
-  background: #fff7ed;
+  border-color: #efd49c;
+  background: var(--spark-warning-soft);
 }
 
 .spark-ui.dashboard-shell .dashboard-connection-status.partial .status-dot {
-  background: #d97706;
-  box-shadow: 0 0 0 0.3rem #ffedd5;
+  background: var(--spark-warning);
+  box-shadow: 0 0 0 0.3rem var(--spark-warning-soft);
 }
 
 .spark-ui.dashboard-shell .dashboard-connection-status.partial strong {
-  color: #9a3412;
+  color: var(--spark-warning);
 }
 
 .spark-ui.dashboard-shell .dashboard-connection-status.offline {
-  border-color: #fecdd3;
-  background: #fff1f2;
+  border-color: var(--spark-border-strong);
+  background: var(--spark-surface-muted);
 }
 
 .spark-ui.dashboard-shell .dashboard-connection-status.offline .status-dot {
-  background: #dc2626;
-  box-shadow: 0 0 0 0.3rem #ffe4e6;
+  background: var(--spark-muted);
+  box-shadow: 0 0 0 0.3rem var(--spark-border);
 }
 
 .spark-ui.dashboard-shell .dashboard-connection-status.offline strong {
-  color: #b42318;
+  color: var(--spark-muted);
 }
 
 .spark-ui.dashboard-shell .dashboard-connection-status.no-devices .status-dot {
@@ -5725,9 +5719,9 @@ body {
   gap: var(--spark-space-3);
   align-self: stretch;
   padding: var(--spark-space-4);
-  border: 1px dashed #bcd4ff;
+  border: 1px dashed var(--spark-border-strong);
   border-radius: var(--spark-radius-lg);
-  background: #f8fbff;
+  background: #ffffff;
   box-shadow: none;
   margin: 0;
   list-style: none;
@@ -5763,14 +5757,14 @@ body {
   place-items: center;
   width: 42px;
   height: 42px;
-  border: 1px solid #cfe0ff;
+  border: 1px solid var(--spark-border-strong);
   border-radius: 14px;
-  background: #eef6ff;
+  background: #fff6ef;
 }
 
 .spark-ui.dashboard-shell .dashboard-empty-flow .dashboard-empty-flow-icon svg {
   flex: 0 0 auto;
-  color: #2563eb;
+  color: var(--hesh-accent-ink);
 }
 
 .spark-ui.dashboard-shell .dashboard-empty-flow .dashboard-empty-flow-step span:last-child {
@@ -5782,14 +5776,14 @@ body {
 .spark-ui.dashboard-shell .dashboard-empty-flow .dashboard-empty-flow-step strong {
   color: var(--spark-text);
   font-size: var(--spark-text-base);
-  font-weight: 900;
+  font-weight: var(--hesh-weight-control);
   line-height: 1.1;
 }
 
 .spark-ui.dashboard-shell .dashboard-empty-flow .dashboard-empty-flow-step small {
   color: var(--spark-muted);
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
   line-height: 1.25;
 }
 
@@ -5813,7 +5807,7 @@ body {
   }
 }
 
-/* Hesh IoT reusable identity */
+/* HeshIoT reusable identity */
 .hesh-brand {
   display: inline-flex;
   align-items: center;
@@ -5822,71 +5816,11 @@ body {
   color: var(--hesh-ink);
 }
 
-.hesh-circuit {
-  position: relative;
+.hesh-brand .hesh-telemetry {
+  display: block;
   width: 2.75rem;
   height: 2.75rem;
   flex: 0 0 2.75rem;
-  border-radius: 0.875rem;
-  background: color-mix(in srgb, var(--hesh-orange) 9%, white);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hesh-orange) 22%, white);
-}
-
-.hesh-circuit .hesh-rail,
-.hesh-circuit .hesh-link,
-.hesh-circuit .hesh-node {
-  position: absolute;
-  display: block;
-}
-
-.hesh-circuit .hesh-rail {
-  top: 0.5rem;
-  bottom: 0.5rem;
-  width: 0.2rem;
-  border-radius: 999px;
-  background: var(--hesh-orange);
-}
-
-.hesh-circuit .hesh-rail-left {
-  left: 0.75rem;
-}
-
-.hesh-circuit .hesh-rail-right {
-  right: 0.75rem;
-}
-
-.hesh-circuit .hesh-link {
-  top: 1.275rem;
-  left: 0.75rem;
-  width: 1.25rem;
-  height: 0.2rem;
-  border-radius: 999px;
-  background: var(--hesh-orange);
-}
-
-.hesh-circuit .hesh-node {
-  z-index: 1;
-  width: 0.45rem;
-  height: 0.45rem;
-  border: 0.1rem solid white;
-  border-radius: 50%;
-  background: var(--hesh-cobalt);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hesh-cobalt) 18%, transparent);
-}
-
-.hesh-circuit .hesh-node-left {
-  top: 0.3rem;
-  left: 0.625rem;
-}
-
-.hesh-circuit .hesh-node-center {
-  top: 1.15rem;
-  left: 1.15rem;
-}
-
-.hesh-circuit .hesh-node-right {
-  right: 0.625rem;
-  bottom: 0.3rem;
 }
 
 .hesh-brand .hesh-brand-copy {
@@ -5898,7 +5832,7 @@ body {
 .hesh-brand .hesh-wordmark {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.24rem;
+  gap: 0;
   color: var(--hesh-ink);
   font-size: 1.2rem;
   line-height: 1;
@@ -5932,12 +5866,10 @@ body {
   gap: 0.55rem;
 }
 
-.hesh-brand-compact .hesh-circuit {
+.hesh-brand.hesh-brand-compact .hesh-telemetry {
   width: 2.25rem;
   height: 2.25rem;
   flex-basis: 2.25rem;
-  transform: scale(0.82);
-  transform-origin: center;
 }
 
 .hesh-brand-mark {
@@ -5963,7 +5895,7 @@ body {
   display: flex;
 }
 
-.login-panel .hesh-brand.auth-brand .hesh-circuit {
+.login-panel .hesh-brand.auth-brand .hesh-telemetry {
   width: 3.25rem;
   height: 3.25rem;
   flex-basis: 3.25rem;
@@ -5975,9 +5907,7 @@ body {
 
 /* Brand mode carries Hesh identity; operation mode stays quiet and task-led. */
 [data-ui-mode="brand"] {
-  background:
-    radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--hesh-orange) 10%, transparent), transparent 34rem),
-    linear-gradient(145deg, var(--hesh-canvas), #eef3fb);
+  background: var(--hesh-canvas);
   color: var(--hesh-ink);
 }
 
@@ -5985,7 +5915,7 @@ body {
   border-color: var(--hesh-orange);
   background: var(--hesh-orange);
   color: var(--hesh-ink);
-  box-shadow: 0 12px 26px rgba(242, 85, 34, 0.2);
+  box-shadow: none;
 }
 
 [data-ui-mode="brand"] .primary:hover {
@@ -6009,8 +5939,8 @@ body {
 }
 
 [data-ui-mode="brand"] .auth-mode-tabs button.active {
-  color: var(--hesh-cobalt);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hesh-cobalt) 20%, white);
+  color: var(--spark-text);
+  box-shadow: inset 0 0 0 1px var(--spark-border-strong);
 }
 
 .starter-brand-header {
@@ -6030,7 +5960,7 @@ body {
 .starter-brand-header > span:last-child {
   color: var(--spark-muted);
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: var(--hesh-weight-control);
   text-align: right;
 }
 

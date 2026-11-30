@@ -89,8 +89,8 @@ export function DevicesPage({ devices, templates, projects = [], accountMode = f
     <section className="support-page device-provisioning-page device-system-page" data-testid="devices-page">
       <div className="library-toolbar provisioning-toolbar">
         <div>
-          <strong>{devices.length}/10 devices used</strong>
-          <span>Pro access supports ten active boards across customer projects.</span>
+          <strong>{accountMode ? `${devices.length} of 10 device slots used` : `${devices.length} sample devices`}</strong>
+          <span>Manage boards and connection credentials across your projects.</span>
         </div>
         <button
           className="primary"
@@ -107,9 +107,8 @@ export function DevicesPage({ devices, templates, projects = [], accountMode = f
       {provisionOpen && (
         <article className="panel provisioning-create-card" data-testid="device-create-form">
           <div>
-            <span className="section-kicker">New board credential</span>
             <h2>Provision a device</h2>
-            <p>Create the backend device, reveal the one-time token, then paste it into the Arduino sketch before refreshing.</p>
+            <p>Save the device token when it appears. You’ll need it to connect your board, and it won’t be shown again.</p>
           </div>
           <div className="device-create-grid">
             <label>
@@ -154,7 +153,7 @@ export function DevicesPage({ devices, templates, projects = [], accountMode = f
       <section className="device-provisioning-grid device-system-grid" data-testid="device-provisioning-grid">
         {devices.map((device) => {
           const template = templates.find((item) => item.dashboard.project_id === device.project_id);
-          const firstWritable = template?.datastreams.find((stream) => stream.dataType === "boolean") ?? template?.datastreams[0];
+          const firstWritable = template?.signals.find((stream) => stream.dataType === "boolean") ?? template?.signals[0];
           const tokenValue = device.token ?? (accountMode ? "Token hidden after first issue" : "spk_dev_demo_pending");
           const tokenState = tokenStates[device.id] ?? "idle";
           const telemetryCopyKey = `${device.id}:telemetry`;
@@ -196,12 +195,15 @@ export function DevicesPage({ devices, templates, projects = [], accountMode = f
                     </>
                   )}
                 </div>
-                <span className={device.is_online ? "pill online-pill" : "pill"}>{device.is_online ? "Online" : "Offline"}</span>
+                <span className={device.is_online ? "device-presence online" : "device-presence offline"}>
+                  <span aria-hidden="true" />
+                  {device.is_online ? "Online" : "Offline"}
+                </span>
               </div>
 
               <div className="provisioning-meta-row">
                 <span><strong>{device.board}</strong><small>Board</small></span>
-                <span><strong>{template?.datastreams.length ?? 0}</strong><small>V pins</small></span>
+                <span><strong>{template?.signals.length ?? 0}</strong><small>Signals</small></span>
                 <span><strong>{template?.dashboard.widgets.length ?? 0}</strong><small>Widgets</small></span>
               </div>
 
@@ -212,7 +214,7 @@ export function DevicesPage({ devices, templates, projects = [], accountMode = f
               <div className="arduino-bind-card">
                 <div><Clipboard size={16} /><strong>Arduino bind</strong></div>
                 <code>
-                  {`#define SPARK_DEVICE_ID "${device.id}"\n#define SPARK_TOKEN "${device.token ?? (accountMode ? "ROTATE_TOKEN_TO_REVEAL_ONCE" : "spk_dev_demo_pending")}"\nSparkIoT.bind("${firstWritable?.pin ?? "V0"}", on${firstWritable?.name.replace(/\W+/g, "") ?? "Data"});`}
+                  {`#define SPARK_DEVICE_ID "${device.id}"\n#define SPARK_TOKEN "${device.token ?? (accountMode ? "ROTATE_TOKEN_TO_REVEAL_ONCE" : "spk_dev_demo_pending")}"\nSparkIoT.onCommand("${firstWritable?.signal_id ?? "S0"}", on${firstWritable?.name.replace(/\W+/g, "") ?? "Data"});`}
                 </code>
               </div>
 

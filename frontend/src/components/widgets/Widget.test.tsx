@@ -5,6 +5,8 @@ import type { WidgetConfig } from "../../lib/types";
 import { levelPercent, levelStatus, numericWidgetValue } from "./levelWidgets";
 import { Widget } from "./Widget";
 
+vi.mock("echarts", () => ({ init: () => ({ setOption: vi.fn(), dispose: vi.fn() }) }));
+
 const scheduleConfig: WidgetConfig = {
   id: "schedule-widget",
   type: "schedule",
@@ -14,11 +16,34 @@ const scheduleConfig: WidgetConfig = {
   w: 3,
   h: 4,
   deviceId: "device-irrigation",
-  channel: "V12",
+  signal_id: "S12",
   unit: "AUTO"
 };
 
 afterEach(() => cleanup());
+
+describe("Dashboard telemetry", () => {
+  const gauge: WidgetConfig = { ...scheduleConfig, type: "gauge", title: "Temperature", unit: "°C" };
+  const reading = { id: "sample", device_id: gauge.deviceId, signal_id: gauge.signal_id, value: 0, observed_at: "2026-11-29T01:00:00Z", server_at: "2026-11-29T01:00:00Z" };
+
+  it("distinguishes a missing reading from a measured zero", () => {
+    const { rerender } = render(<Widget config={gauge} devices={[]} />);
+    expect(screen.getByText("No reading yet")).toBeInTheDocument();
+    rerender(<Widget config={gauge} reading={reading} devices={[]} />);
+    expect(screen.getByText("0 °C")).toBeInTheDocument();
+    expect(screen.queryByText("No reading yet")).not.toBeInTheDocument();
+  });
+
+  it("plots one real reading and keeps it when the next reading arrives", () => {
+    const config = { ...gauge, type: "chart" };
+    const { rerender } = render(<Widget config={config} reading={reading} devices={[]} />);
+    expect(screen.getByRole("img", { name: "Temperature history" })).toBeInTheDocument();
+    expect(screen.getByText("1 reading")).toBeInTheDocument();
+    rerender(<Widget config={config} reading={{ ...reading, id: "next", value: 4, observed_at: "2026-11-29T01:00:30Z" }} devices={[]} />);
+    expect(screen.getByText("2 readings")).toBeInTheDocument();
+    expect(screen.getByText("4 °C")).toBeInTheDocument();
+  });
+});
 
 describe("Smart level widget helpers", () => {
   it("normalizes level values and classifies safe warning and danger states", () => {
@@ -49,7 +74,7 @@ describe("Smart level dashboard widgets", () => {
       w: 3,
       h: 3,
       deviceId: "device-1",
-      channel: "V20",
+      signal_id: "S20",
       unit: "%",
       min: 0,
       max: 100,
@@ -58,7 +83,7 @@ describe("Smart level dashboard widgets", () => {
       dangerThreshold: 10
     };
 
-    render(<Widget config={config} reading={{ id: "t1", device_id: "device-1", channel: "V20", value: 72, unit: "%", observed_at: "2026-07-29T00:00:00Z", server_at: "2026-07-29T00:00:00Z" }} devices={[]} />);
+    render(<Widget config={config} reading={{ id: "t1", device_id: "device-1", signal_id: "S20", value: 72, unit: "%", observed_at: "2026-07-29T00:00:00Z", server_at: "2026-07-29T00:00:00Z" }} devices={[]} />);
 
     expect(screen.getByText("Water Tank Level")).toBeInTheDocument();
     expect(screen.getByText("72%")).toBeInTheDocument();
@@ -76,7 +101,7 @@ describe("Smart level dashboard widgets", () => {
       w: 6,
       h: 3,
       deviceId: "device-1",
-      channel: "V21",
+      signal_id: "S21",
       unit: "m",
       min: 0,
       max: 2.5,
@@ -85,7 +110,7 @@ describe("Smart level dashboard widgets", () => {
       location: "Riverside Area"
     };
 
-    render(<Widget config={config} reading={{ id: "f1", device_id: "device-1", channel: "V21", value: 0.85, unit: "m", observed_at: "2026-07-29T03:00:00Z", server_at: "2026-07-29T03:00:00Z" }} devices={[]} />);
+    render(<Widget config={config} reading={{ id: "f1", device_id: "device-1", signal_id: "S21", value: 0.85, unit: "m", observed_at: "2026-07-29T03:00:00Z", server_at: "2026-07-29T03:00:00Z" }} devices={[]} />);
 
     expect(screen.getByText("Flood Monitoring")).toBeInTheDocument();
     expect(screen.getByText("0.85 m")).toBeInTheDocument();
@@ -104,7 +129,7 @@ describe("Smart level dashboard widgets", () => {
       w: 4,
       h: 3,
       deviceId: "device-1",
-      channel: "V22",
+      signal_id: "S22",
       unit: "ppm",
       min: 0,
       max: 1000,
@@ -112,7 +137,7 @@ describe("Smart level dashboard widgets", () => {
       dangerThreshold: 800
     };
 
-    render(<Widget config={config} reading={{ id: "th1", device_id: "device-1", channel: "V22", value: 850, unit: "ppm", observed_at: "2026-07-29T03:00:00Z", server_at: "2026-07-29T03:00:00Z" }} devices={[]} />);
+    render(<Widget config={config} reading={{ id: "th1", device_id: "device-1", signal_id: "S22", value: 850, unit: "ppm", observed_at: "2026-07-29T03:00:00Z", server_at: "2026-07-29T03:00:00Z" }} devices={[]} />);
 
     expect(screen.getByText("Gas Level")).toBeInTheDocument();
     expect(screen.getByText("850 ppm")).toBeInTheDocument();
@@ -133,6 +158,9 @@ describe("Schedule dashboard widget", () => {
     expect(tuesday).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(within(widget).getByRole("button", { name: /Edit 06:00 AM cycle/i }));
+    expect(within(widget).getByRole("button", { name: /Edit 06:00 AM cycle/i })).toHaveAttribute("aria-pressed", "true");
+    expect(within(widget).getByRole("button", { name: /Edit 06:00 AM cycle/i }).querySelector(".schedule-time-check")).toHaveAttribute("aria-hidden", "true");
+    expect(within(widget).getByRole("button", { name: /Edit 12:00 PM cycle/i }).querySelector(".schedule-time-check")).not.toBeInTheDocument();
     const timeInput = within(widget).getByLabelText("Selected cycle time");
     expect(timeInput).toHaveValue("06:00");
     fireEvent.change(timeInput, { target: { value: "07:15" } });
@@ -148,10 +176,10 @@ describe("Schedule dashboard widget", () => {
 describe("Dashboard input widgets", () => {
   it("sends time-only input changes as widget commands", () => {
     const onCommand = vi.fn();
-    const timeConfig: WidgetConfig = { ...scheduleConfig, id: "time-widget", type: "time", title: "Pump Time", channel: "V10", unit: "" };
+    const timeConfig: WidgetConfig = { ...scheduleConfig, id: "time-widget", type: "time", title: "Pump Time", signal_id: "S10", unit: "" };
 
     render(
-      <Widget config={timeConfig} reading={{ id: "time", device_id: "device-irrigation", channel: "V10", value: "06:00", observed_at: "", server_at: "" }} devices={[]} onCommand={onCommand} />
+      <Widget config={timeConfig} reading={{ id: "time", device_id: "device-irrigation", signal_id: "S10", value: "06:00", observed_at: "", server_at: "" }} devices={[]} onCommand={onCommand} />
     );
 
     fireEvent.change(screen.getByLabelText("Selected command time"), { target: { value: "18:30" } });
@@ -161,10 +189,10 @@ describe("Dashboard input widgets", () => {
 
   it("renders the time-only input with the same premium schedule-style control language", () => {
     const onCommand = vi.fn();
-    const timeConfig: WidgetConfig = { ...scheduleConfig, id: "time-widget", type: "time", title: "Pump Time", channel: "V10", unit: "" };
+    const timeConfig: WidgetConfig = { ...scheduleConfig, id: "time-widget", type: "time", title: "Pump Time", signal_id: "S10", unit: "" };
 
     render(
-      <Widget config={timeConfig} reading={{ id: "time", device_id: "device-irrigation", channel: "V10", value: "06:00", observed_at: "", server_at: "" }} devices={[]} onCommand={onCommand} />
+      <Widget config={timeConfig} reading={{ id: "time", device_id: "device-irrigation", signal_id: "S10", value: "06:00", observed_at: "", server_at: "" }} devices={[]} onCommand={onCommand} />
     );
 
     const timeTitles = screen.getAllByText("Pump Time");

@@ -6,10 +6,23 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import current_user
 from app.core.database import get_db
-from app.models.domain import Dashboard, DeviceTemplateRecord, Project, User
+from app.models.domain import Dashboard, Device, DeviceTemplateRecord, Project, TemplateAlertState, User
 from app.schemas.api import StatusResponse, TemplateStudioResponse, TemplateStudioUpdate
+from app.services.plans import PlanLimitError, assert_automation_capacity
 
 router = APIRouter(prefix="/templates", tags=["templates"])
+
+
+def _check_rule_capacity(db: Session, user: User, payload: TemplateStudioUpdate) -> None:
+    ids = {rule.deviceId for rule in payload.notifications if rule.deviceId}
+    if ids:
+        valid = set(db.scalars(select(Device.id).where(Device.id.in_(ids), Device.tenant_id == user.tenant_id, Device.project_id == payload.dashboard.project_id, Device.is_active)))
+        if valid != ids:
+            raise HTTPException(status_code=422, detail="Alert device must be active in this project")
+    try:
+        assert_automation_capacity(db, user.tenant_id, len(payload.notifications), payload.dashboard.project_id)
+    except PlanLimitError as exc:
+        raise HTTPException(status_code=409, detail={"code": exc.code, "message": str(exc)}) from exc
 
 
 def template_payload(template: DeviceTemplateRecord, dashboard: Dashboard) -> dict:
@@ -19,7 +32,7 @@ def template_payload(template: DeviceTemplateRecord, dashboard: Dashboard) -> di
         "board": template.board,
         "description": template.description,
         "revision": template.revision,
-        "datastreams": template.datastreams,
+        "signals": template.signals,
         "notifications": template.notifications,
         "dashboard": {
             "id": dashboard.id,
@@ -76,6 +89,13 @@ def get_template(template_id: str, user: User = Depends(current_user), db: Sessi
     return template_payload(template, dashboard)
 
 
+@router.get("/{template_id}/alert-status")
+def get_alert_status(template_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    template, _ = _get_tenant_template(db, user.tenant_id, template_id)
+    rows = db.scalars(select(TemplateAlertState).join(Device, Device.id == TemplateAlertState.device_id).where(TemplateAlertState.template_id == template.id, TemplateAlertState.revision == template.revision, Device.tenant_id == user.tenant_id, Device.is_active)).all()
+    return [{"rule_id": row.rule_id, "device_id": row.device_id, "status": row.status, "delivery_status": row.delivery_status, "evaluated_at": row.evaluated_at.replace(tzinfo=UTC), "triggered_at": row.triggered_at.replace(tzinfo=UTC) if row.triggered_at else None} for row in rows]
+
+
 @router.post("", response_model=TemplateStudioResponse, status_code=201)
 def create_template(payload: TemplateStudioUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _tenant_project(db, user.tenant_id, payload.dashboard.project_id)
@@ -97,6 +117,7 @@ def create_template(payload: TemplateStudioUpdate, user: User = Depends(current_
             detail={"code": "stale_dashboard_revision", "message": "Dashboard was updated elsewhere. Refresh before saving again."},
         )
 
+    _check_rule_capacity(db, user, payload)
     template = DeviceTemplateRecord(
         tenant_id=user.tenant_id,
         project_id=payload.dashboard.project_id,
@@ -105,8 +126,8 @@ def create_template(payload: TemplateStudioUpdate, user: User = Depends(current_
         board=payload.board,
         description=payload.description,
         revision=1,
-        datastreams=[stream.model_dump(exclude_none=True) for stream in payload.datastreams],
-        notifications=[rule.model_dump(exclude_none=True) for rule in payload.notifications],
+        signals=[stream.model_dump(exclude_none=True) for stream in payload.signals],
+        notifications=[{**rule.model_dump(exclude_none=True), "runtime_enabled": True} for rule in payload.notifications],
     )
     dashboard.name = payload.dashboard.name
     dashboard.widgets = payload.dashboard.widgets
@@ -134,11 +155,12 @@ def update_template(template_id: str, payload: TemplateStudioUpdate, user: User 
             detail={"code": "stale_dashboard_revision", "message": "Dashboard was updated elsewhere. Refresh before saving again."},
         )
 
+    _check_rule_capacity(db, user, payload)
     template.name = payload.name
     template.board = payload.board
     template.description = payload.description
-    template.datastreams = [stream.model_dump(exclude_none=True) for stream in payload.datastreams]
-    template.notifications = [rule.model_dump(exclude_none=True) for rule in payload.notifications]
+    template.signals = [stream.model_dump(exclude_none=True) for stream in payload.signals]
+    template.notifications = [{**rule.model_dump(exclude_none=True), "runtime_enabled": True} for rule in payload.notifications]
     template.revision += 1
     template.updated_at = datetime.now(UTC)
 

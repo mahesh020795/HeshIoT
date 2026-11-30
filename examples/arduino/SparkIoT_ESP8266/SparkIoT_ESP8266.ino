@@ -17,10 +17,10 @@ const char* SPARK_DEVICE_ID = "device-home";
 const char* SPARK_DEVICE_TOKEN = "spk_dev_home_demo_2c8b";
 const char* commandTopic = "spark/v1/demo-tenant/device-home/command/#";
 
-const char* TOPIC_TELEMETRY_V0 = "spark/v1/demo-tenant/device-home/telemetry/V0";
-const char* TOPIC_TELEMETRY_V1 = "spark/v1/demo-tenant/device-home/telemetry/V1";
-const char* TOPIC_TELEMETRY_V2 = "spark/v1/demo-tenant/device-home/telemetry/V2";
-const char* TOPIC_ACK_V0 = "spark/v1/demo-tenant/device-home/ack/V0";
+const char* TOPIC_TELEMETRY_S0 = "spark/v1/demo-tenant/device-home/telemetry/S0";
+const char* TOPIC_TELEMETRY_S1 = "spark/v1/demo-tenant/device-home/telemetry/S1";
+const char* TOPIC_TELEMETRY_S2 = "spark/v1/demo-tenant/device-home/telemetry/S2";
+const char* TOPIC_ACK_S0 = "spark/v1/demo-tenant/device-home/ack/S0";
 
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
@@ -60,11 +60,11 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
   Serial.print(" -> ");
   Serial.println(payloadText);
 
-  if (topicText.endsWith("/V0")) {
+  if (topicText.endsWith("/S0")) {
     bool relayOn = payloadText == "1" || payloadText == "true" || payloadText.indexOf("\"value\":true") >= 0;
     digitalWrite(LED_BUILTIN, relayOn ? LOW : HIGH);
-    publishJson(TOPIC_TELEMETRY_V0, relayOn ? "true" : "false", "");
-    publishAck(TOPIC_ACK_V0, relayOn, "Relay command applied");
+    publishJson(TOPIC_TELEMETRY_S0, relayOn ? "true" : "false", "");
+    publishAck(TOPIC_ACK_S0, relayOn, "Relay command applied");
   }
 }
 
@@ -112,8 +112,8 @@ void loop() {
 
   if (millis() - lastPublishMs > 5000) {
     lastPublishMs = millis();
-    publishJson(TOPIC_TELEMETRY_V0, "true", "");
-    publishJson(TOPIC_TELEMETRY_V1, "82", "%");
-    publishJson(TOPIC_TELEMETRY_V2, "\"Closed\"", "");
+    publishJson(TOPIC_TELEMETRY_S0, "true", "");
+    publishJson(TOPIC_TELEMETRY_S1, "82", "%");
+    publishJson(TOPIC_TELEMETRY_S2, "\"Closed\"", "");
   }
 }

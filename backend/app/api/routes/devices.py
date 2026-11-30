@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/devices", tags=["devices"])
 
 
 def _device_response(device: Device, token: str | None = None) -> DeviceResponse:
-    return DeviceResponse(id=device.id, project_id=device.project_id, name=device.name, board=device.board, is_online=device.is_online, last_seen_at=device.last_seen_at, token=token, telemetry_topic=telemetry_topic(device.tenant_id, device.id, "{channel}"), command_topic=command_topic(device.tenant_id, device.id, "{channel}"))
+    return DeviceResponse(id=device.id, project_id=device.project_id, name=device.name, board=device.board, is_online=device.is_online, last_seen_at=device.last_seen_at, token=token, telemetry_topic=telemetry_topic(device.tenant_id, device.id, "{signal_id}"), command_topic=command_topic(device.tenant_id, device.id, "{signal_id}"))
 
 
 @router.get("", response_model=list[DeviceResponse])
@@ -81,29 +82,41 @@ def regenerate_token(device_id: str, user: User = Depends(current_user), db: Ses
 
 
 @router.post("/{device_id}/commands", status_code=202)
-def send_command(device_id: str, payload: CommandRequest, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def send_command(device_id: str, payload: CommandRequest, user: User = Depends(current_user), db: Session = Depends(get_db), track_ack: bool = False):
     device = db.get(Device, device_id)
-    if not device or device.tenant_id != user.tenant_id:
+    if not device or device.tenant_id != user.tenant_id or not device.is_active:
         raise HTTPException(status_code=404, detail="Device not found")
+    command_id = uuid4().hex if track_ack else None
+    tracked_log = None
+    if command_id:
+        tracked_log = CommandLog(id=command_id, tenant_id=user.tenant_id, device_id=device_id, signal_id=payload.signal_id, value={"raw": payload.value, "command_id": command_id}, status="publishing")
+        db.add(tracked_log)
+        db.commit()
     try:
-        publish_command(user.tenant_id, device_id, payload.channel, payload.value)
+        if command_id:
+            publish_command(user.tenant_id, device_id, payload.signal_id, payload.value, command_id=command_id)
+        else:
+            publish_command(user.tenant_id, device_id, payload.signal_id, payload.value)
         status = "published"
     except Exception:
-        status = "queued"
+        status = "failed" if command_id else "queued"
     now = datetime.now(UTC)
-    db.add(CommandLog(tenant_id=user.tenant_id, device_id=device_id, channel=payload.channel, value={"raw": payload.value}, status=status, created_at=now))
-    db.add(Telemetry(
-        tenant_id=user.tenant_id,
-        project_id=device.project_id,
-        device_id=device_id,
-        channel=payload.channel,
-        value={"raw": payload.value},
-        unit=None,
-        observed_at=now,
-        server_at=now,
-    ))
+    if tracked_log:
+        tracked_log.status = status
+    else:
+        db.add(CommandLog(tenant_id=user.tenant_id, device_id=device_id, signal_id=payload.signal_id, value={"raw": payload.value}, status=status, created_at=now))
+        db.add(Telemetry(
+            tenant_id=user.tenant_id,
+            project_id=device.project_id,
+            device_id=device_id,
+            signal_id=payload.signal_id,
+            value={"raw": payload.value, "origin": "dashboard_command"},
+            unit=None,
+            observed_at=now,
+            server_at=now,
+        ))
     db.commit()
-    return {"status": status, "topic": command_topic(user.tenant_id, device_id, payload.channel)}
+    return {"status": status, "topic": command_topic(user.tenant_id, device_id, payload.signal_id), **({"command_id": command_id} if command_id else {})}
 
 
 @router.get("/{device_id}/command-logs")
@@ -121,9 +134,10 @@ def command_logs(device_id: str, user: User = Depends(current_user), db: Session
         {
             "id": item.id,
             "device_id": item.device_id,
-            "channel": item.channel,
+            "signal_id": item.signal_id,
             "value": item.value.get("raw", item.value) if isinstance(item.value, dict) else item.value,
             "status": item.status,
+            **({"command_id": item.value["command_id"]} if isinstance(item.value, dict) and isinstance(item.value.get("command_id"), str) else {}),
             "created_at": item.created_at,
         }
         for item in logs

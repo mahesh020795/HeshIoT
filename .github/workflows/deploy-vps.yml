@@ -43,7 +43,7 @@ jobs:
         run: |
           ssh "$VPS_USER@$VPS_HOST" "APP_DIR='${VPS_APP_DIR:-/home/$VPS_USER/spark-iot}' bash -s" <<'REMOTE'
           set -euo pipefail
-          REPO_URL="https://github.com/mahesh020795/sparkiot.git"
+          REPO_URL="https://github.com/mahesh020795/HeshIoT.git"
           BACKUP_DIR="$HOME/spark-iot-backups"
           mkdir -p "$BACKUP_DIR"
 

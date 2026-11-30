@@ -1,6 +1,6 @@
 import { ArrowRight, Bell, CalendarClock, CheckCircle2, ChevronDown, Copy, Cpu, Database, LayoutDashboard, Lock, LogIn, LogOut, MapPinned, Menu, Pencil, PlugZap, Plus, RadioTower, Settings, TerminalSquare, Trash2, UserCircle, Workflow, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DashboardPage, LocalDashboardPage } from "./pages/DashboardPage";
+import { DashboardConnectionStatus, DashboardPage, LocalDashboardPage } from "./pages/DashboardPage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -13,10 +13,12 @@ import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import { HeshBrand } from "./components/HeshBrand";
 import { SparkSelect } from "./components/SparkSelect";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { DashboardDataFreshness, DashboardHeaderDetails, latestReceivedAt, type DashboardFreshness } from "./components/DashboardHeaderDetails";
 import { demoDevices, demoLatest, demoNotifications, demoProjects, demoTemplates } from "./lib/demoData";
 import { api, clearSession, getSession, type Session } from "./lib/api";
 import { copyText } from "./lib/clipboard";
 import { findPlan } from "./lib/planCatalog";
+import { ACK_WAIT_MS, boardTestStatus } from "./lib/boardTest";
 import type { CommandLogItem, Dashboard, Device, DeviceCreate, DeviceTemplate, DeviceUpdate, LiveBoardTestPayload, NotificationItem, OnboardingState, Project, ProjectCreate, ProjectUpdate, ScheduleCreate, ScheduleItem, Telemetry, UserProfile } from "./lib/types";
 
 type View = "dashboard" | "setup" | "projects" | "templates" | "devices" | "live" | "schedules" | "history" | "notifications" | "settings";
@@ -26,6 +28,9 @@ type StudioLaunchStep = "Setup" | "Migrate" | "Datastreams" | "Dashboard" | "Not
 type QuickStartDraft = { projectName: string; projectDescription: string; board: DeviceTemplate["board"]; preset: TemplatePreset; deviceName: string };
 type ProjectCreateWithTemplate = ProjectCreate & { template_id?: string };
 type AuthLinkRoute = { kind: "reset"; token: string; email: string } | { kind: "verify"; token: string } | null;
+
+// Turn off to restore the previous header and separate connection strip.
+const SHOW_COMPACT_DASHBOARD_HEADER = true;
 
 function currentAuthLinkRoute(): AuthLinkRoute {
   if (typeof window === "undefined") return null;
@@ -54,11 +59,14 @@ export function App() {
   const [accountTemplates, setAccountTemplates] = useState<DeviceTemplate[]>([]);
   const [accountDashboards, setAccountDashboards] = useState<Record<string, Dashboard>>({});
   const [accountLatest, setAccountLatest] = useState<Record<string, Telemetry>>({});
+  const [dashboardFreshness, setDashboardFreshness] = useState<{ projectId: string; value: DashboardFreshness }>();
   const [accountNotifications, setAccountNotifications] = useState<NotificationItem[]>([]);
   const [accountSchedules, setAccountSchedules] = useState<ScheduleItem[]>([]);
   const [accountLoadState, setAccountLoadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [onboarding, setOnboarding] = useState<OnboardingState | null>(null);
+  const [connectionGuideProject, setConnectionGuideProject] = useState<string | null>(null);
+  const [boardSelection, setBoardSelection] = useState<Record<string, string>>({});
   const [demoPreviewMode, setDemoPreviewMode] = useState(false);
   const [demoPreviewProjectId, setDemoPreviewProjectId] = useState(demoProjects[0].id);
   const [dashboardSelectorOpen, setDashboardSelectorOpen] = useState(false);
@@ -77,15 +85,23 @@ export function App() {
   const activeSelectedProjectId = session && demoPreviewMode ? demoPreviewProjectId : selectedProjectId;
   const selectedProject = useMemo(() => activeProjects.find((project) => project.id === activeSelectedProjectId), [activeProjects, activeSelectedProjectId]);
   const selectedProjectDevices = useMemo(() => activeDevices.filter((device) => device.project_id === activeSelectedProjectId), [activeDevices, activeSelectedProjectId]);
-  const selectedDevice = selectedProjectDevices[0];
+  const selectedDevice = selectedProjectDevices.find((device) => device.id === boardSelection[activeSelectedProjectId]) ?? selectedProjectDevices[0];
   const selectedTemplate = useMemo(() => activeTemplates.find((template) => template.dashboard.project_id === activeSelectedProjectId) ?? activeTemplates[0], [activeTemplates, activeSelectedProjectId]);
+  const compactDashboardHeader = SHOW_COMPACT_DASHBOARD_HEADER && view === "dashboard";
+  const recordDashboardFreshness = useCallback((projectId: string, readings: Telemetry[] | null) => {
+    const value = readings === null ? "unavailable" : latestReceivedAt(readings);
+    setDashboardFreshness((current) => {
+      if (current?.projectId === projectId) {
+        if (typeof current.value === "number" && (typeof value !== "number" || current.value >= value)) return current;
+        if (current.value === value) return current;
+      }
+      return { projectId, value };
+    });
+  }, []);
   const dashboardSelectorProjects = useMemo(
     () => isAccountMode ? activeProjects.filter((project) => (accountDashboards[project.id]?.widgets.length ?? 0) > 0) : activeProjects,
     [accountDashboards, activeProjects, isAccountMode]
   );
-  const pageTitle = view === "dashboard"
-    ? selectedProject ? `${selectedProject.name} Dashboard` : "Hesh IoT Dashboard"
-    : selectedProject?.name ?? "Hesh IoT Dashboard";
   const accountPlan = findPlan(userProfile?.plan_code);
 
   const nav = [
@@ -99,6 +115,17 @@ export function App() {
     ["notifications", Bell, "Notifications"],
     ["settings", Settings, "Settings"]
   ] as const;
+  const pageTitle = view === "dashboard"
+    ? selectedProject ? `${selectedProject.name} Dashboard` : "HeshIoT Dashboard"
+    : view === "setup" ? "Connect your hardware"
+      : view === "templates" && templateStudioId ? "Template Studio"
+        : nav.find(([id]) => id === view)?.[2] ?? "Workspace";
+  const projectScopedView = view === "live" || view === "schedules";
+  const navGroups = [
+    { label: "Workspace", views: ["dashboard", "projects", "templates"] },
+    { label: "Operate", views: ["devices", "live", "schedules", "history", "notifications"] },
+    { label: "Account", views: ["settings"] }
+  ];
 
   const closeMobileNavigation = useCallback((returnFocus = false) => {
     setMobileNavOpen(false);
@@ -229,7 +256,7 @@ export function App() {
         const [dashboard, readings] = await Promise.all([api.dashboard(selectedProjectId), api.latest(selectedProjectId)]);
         if (!mounted) return;
         setAccountDashboards((current) => ({ ...current, [selectedProjectId]: dashboard }));
-        setAccountLatest(Object.fromEntries(readings.map((reading) => [`${reading.device_id}:${reading.channel}`, reading])));
+        setAccountLatest(Object.fromEntries(readings.map((reading) => [`${reading.device_id}:${reading.signal_id}`, reading])));
       } catch {
         // Keep the account shell usable even when a tenant has no dashboard yet.
       }
@@ -253,7 +280,7 @@ export function App() {
   async function saveTemplate(templateId: string) {
     const source = isAccountMode ? accountTemplates : templates;
     const template = source.find((item) => item.id === templateId);
-    if (!template) return;
+    if (!template) return false;
     setTemplateSaveStates((current) => ({ ...current, [templateId]: "saving" }));
     setTemplateSaveError("");
     try {
@@ -269,10 +296,12 @@ export function App() {
         setTemplates((current) => current.map((item) => item.id === saved.id ? saved : item));
       }
       setTemplateSaveStates((current) => ({ ...current, [templateId]: "saved" }));
+      return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Save failed";
       setTemplateSaveError(templateSaveErrorMessage(message));
       setTemplateSaveStates((current) => ({ ...current, [templateId]: "error" }));
+      return false;
     }
   }
 
@@ -374,8 +403,8 @@ export function App() {
       board: device.board,
       is_online: false,
       token: `spk_demo_${Date.now().toString(36)}`,
-      telemetry_topic: `spark/v1/demo-tenant/${id}/telemetry/{channel}`,
-      command_topic: `spark/v1/demo-tenant/${id}/command/{channel}`
+      telemetry_topic: `spark/v1/demo-tenant/${id}/telemetry/{signal_id}`,
+      command_topic: `spark/v1/demo-tenant/${id}/command/{signal_id}`
     };
     setTemplates((current) => current.map((template) => bindUnassignedTemplateWidgetsToDevice(template, created)));
     setDemoDeviceRows((current) => [created, ...current]);
@@ -531,9 +560,9 @@ export function App() {
       description: projectDescription || `${draft.preset} workspace`
     });
     const dashboard = await api.dashboard(project.id);
-    const templateDraft = buildStarterTemplateDraft(project, dashboard, undefined, draft.board, draft.preset);
-    const template = await api.createTemplate(templateDraft);
     const device = await api.createDevice({ project_id: project.id, name: deviceName, board: draft.board });
+    const templateDraft = buildStarterTemplateDraft(project, dashboard, device, draft.board, draft.preset);
+    const template = await api.createTemplate(templateDraft);
 
     setAccountProjects((current) => [project, ...current.filter((item) => item.id !== project.id)]);
     setAccountDashboards((current) => ({ ...current, [project.id]: template.dashboard }));
@@ -541,6 +570,7 @@ export function App() {
     setAccountDevices((current) => [device, ...current.filter((item) => item.id !== device.id)]);
     setTemplateSaveStates((current) => ({ ...current, [template.id]: "saved" }));
     setSelectedProjectId(project.id);
+    setConnectionGuideProject(project.id);
     markFirstProjectCreated(project.id);
     setTemplateStudioInitialStep("Code");
     setTemplateStudioId(template.id);
@@ -676,10 +706,20 @@ export function App() {
           {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
           <span>Menu</span>
         </button>
-        <nav id="main-navigation" aria-label="Main navigation">{nav.map(([id, Icon, label]) => <button key={id} className={view === id ? "active" : ""} onClick={() => selectNavigationView(id)}><Icon size={18} />{label}</button>)}</nav>
+        <nav id="main-navigation" aria-label="Main navigation">
+          {navGroups.map((group) => (
+            <div key={group.label} className="workspace-nav-group">
+              <span className="workspace-nav-label">{group.label}</span>
+              {group.views.map((item) => {
+                const [id, Icon, label] = nav.find(([key]) => key === item)!;
+                return <button key={id} type="button" aria-current={view === id ? "page" : undefined} className={view === id ? "active" : ""} onClick={() => selectNavigationView(id)}><span className="workspace-nav-icon" aria-hidden="true"><Icon size={17} /></span>{label}</button>;
+              })}
+            </div>
+          ))}
+        </nav>
         <div className={`session-card ${session ? "signed-in" : ""}`} data-testid="session-mode-card">
           <span className="section-kicker">{isAccountMode ? "Pro account" : demoPreviewMode ? "Demo preview" : "Demo workspace"}</span>
-          <div><UserCircle size={16} /><strong>{isAccountMode ? userProfile?.full_name ?? userProfile?.email ?? "Hesh IoT account" : demoPreviewMode ? "Preview dashboard" : "Sample workspace"}</strong></div>
+          <div><UserCircle size={16} /><strong>{isAccountMode ? userProfile?.full_name ?? userProfile?.email ?? "HeshIoT account" : demoPreviewMode ? "Preview dashboard" : "Sample workspace"}</strong></div>
           <small>{isAccountMode ? userProfile?.email ?? "Signed in workspace" : demoPreviewMode ? "Simulated telemetry only" : "Explore the platform before sign in"}</small>
           {isAccountMode && <small className="session-plan-line">Package: {accountPlan.name} · {accountPlan.usageHighlights[1]} · {accountPlan.usageHighlights[0]}</small>}
           {session ? (
@@ -695,11 +735,17 @@ export function App() {
         inert={mobileNavOpen ? true : undefined}
         aria-hidden={mobileNavOpen ? true : undefined}
       >
-        <header className={view === "dashboard" ? "topbar app-page-header cockpit-header" : "topbar app-page-header"} data-testid="cockpit-header">
+        <header className={view === "dashboard" ? `topbar app-page-header cockpit-header${compactDashboardHeader ? " dashboard-compact-header" : ""}` : "topbar app-page-header"} data-testid="cockpit-header">
           <div className={view === "dashboard" ? "dashboard-header-grid spark-page-header-grid product-header-grid" : "standard-header-grid product-header-grid"} data-testid={view === "dashboard" ? "dashboard-header-grid" : undefined}>
           <div className={view === "dashboard" ? "cockpit-title-block spark-page-header-primary" : "cockpit-title-block"} data-testid={view === "dashboard" ? "dashboard-header-primary" : undefined}>
-            {view !== "dashboard" && <div className="cockpit-kicker-row"><span className="eyebrow">Control Center</span></div>}
+            {!compactDashboardHeader && <span className="workspace-context"><span aria-hidden="true" />{isAccountMode ? (view === "dashboard" ? "Project dashboard" : "Workspace") : "Sample workspace"}</span>}
             <h1>{pageTitle}</h1>
+            {compactDashboardHeader && selectedProject && (
+              <div className="dashboard-meta">
+                <DashboardConnectionStatus devices={selectedProjectDevices} />
+                <DashboardDataFreshness simulated={!isAccountMode} freshness={dashboardFreshness?.projectId === activeSelectedProjectId ? dashboardFreshness.value : undefined} />
+              </div>
+            )}
           </div>
           <div className="top-actions">
             {view === "dashboard" && dashboardSelectorProjects.length > 0 && (
@@ -714,7 +760,19 @@ export function App() {
                 }}
               />
             )}
-            {view !== "dashboard" && activeProjects.length > 0 && <SparkSelect ariaLabel="Project selector" value={activeSelectedProjectId} onChange={selectActiveProject} options={activeProjects.map((project) => ({ value: project.id, label: project.name }))} />}
+            {view === "dashboard" && selectedTemplate?.dashboard.project_id === activeSelectedProjectId && (
+              <button className="dashboard-edit-action" type="button" onClick={() => openSelectedTemplateStudio("Dashboard")}><Pencil size={15} aria-hidden="true" />Edit layout</button>
+            )}
+            {compactDashboardHeader && selectedProject && (
+              <DashboardHeaderDetails
+                key={activeSelectedProjectId}
+                templateName={selectedTemplate?.dashboard.project_id === activeSelectedProjectId ? selectedTemplate.name : undefined}
+                onDevices={() => setView("devices")}
+                onBoardTest={() => setView("live")}
+                onHistory={() => setView("history")}
+              />
+            )}
+            {projectScopedView && activeProjects.length > 0 && <SparkSelect ariaLabel="Project selector" value={activeSelectedProjectId} onChange={selectActiveProject} options={activeProjects.map((project) => ({ value: project.id, label: project.name }))} />}
           </div>
           </div>
         </header>
@@ -730,8 +788,8 @@ export function App() {
             projectCount={activeProjects.length}
             templateCount={activeTemplates.length}
             deviceCount={activeDevices.length}
-            datastreamCount={selectedTemplate?.datastreams.length ?? 0}
-            selectedProjectName={selectedProject?.name ?? "Hesh IoT project"}
+            datastreamCount={selectedTemplate?.signals.length ?? 0}
+            selectedProjectName={selectedProject?.name ?? "HeshIoT project"}
             selectedDeviceName={selectedDevice?.name ?? activeDevices[0]?.name ?? "ESP board"}
             accountMode={isAccountMode}
             onCreateQuickStart={isAccountMode ? createAccountQuickStart : undefined}
@@ -748,10 +806,12 @@ export function App() {
             key={activeSelectedProjectId}
             projectId={activeSelectedProjectId}
             devices={selectedProjectDevices}
+            showConnectionStatus={!compactDashboardHeader}
+            onReceivedTelemetry={compactDashboardHeader ? recordDashboardFreshness : undefined}
             onCreateDashboard={() => setView("setup")}
             onPreviewDemo={() => void openDemoPreview()}
           />
-        ) : <LocalDashboardPage key={selectedTemplate.id} projectId={activeSelectedProjectId} initialDashboard={selectedTemplate.dashboard} initialLatest={demoLatest} devices={selectedProjectDevices} />)}
+        ) : <LocalDashboardPage key={selectedTemplate.id} projectId={activeSelectedProjectId} initialDashboard={selectedTemplate.dashboard} initialLatest={demoLatest} devices={selectedProjectDevices} showConnectionStatus={!compactDashboardHeader} />)}
         {view === "projects" && <ProjectsView projects={activeProjects} templates={activeTemplates} accountMode={isAccountMode} onCreateProject={isAccountMode ? createAccountProject : createDemoProject} onUpdateProject={updateProject} onDeleteProject={deleteProject} />}
         {view === "templates" && (
           templateStudioId ? (
@@ -761,11 +821,24 @@ export function App() {
               selectedTemplateId={templateStudioId}
               initialStep={templateStudioInitialStep}
               device={selectedDevice}
+              accountMode={isAccountMode}
+              projectDevices={selectedProjectDevices}
+              onSelectDevice={(id) => setBoardSelection((current) => ({ ...current, [activeSelectedProjectId]: id }))}
               latest={activeLatest}
               saveState={templateSaveStates[templateStudioId] ?? "saved"}
               saveError={templateSaveError}
               onSave={() => void saveTemplate(templateStudioId)}
               onChange={updateTemplate}
+              onViewDashboard={async () => {
+                const saved = (templateSaveStates[templateStudioId] ?? "saved") === "saved" || await saveTemplate(templateStudioId);
+                if (saved) setView("dashboard");
+              }}
+              onVerifyReading={selectedDevice ? async () => {
+                const saved = (templateSaveStates[templateStudioId] ?? "saved") === "saved" || await saveTemplate(templateStudioId);
+                if (!saved) return;
+                setConnectionGuideProject(activeSelectedProjectId);
+                setView("live");
+              } : undefined}
             />
           ) : (
             <TemplateLibrary
@@ -795,7 +868,10 @@ export function App() {
             onDeleteDevice={deleteDevice}
           />
         )}
-        {view === "live" && <LiveBoardTestView projectId={activeSelectedProjectId} devices={selectedDevice ? [selectedDevice] : activeDevices} latest={activeLatest} accountMode={isAccountMode} />}
+        {view === "live" && <LiveBoardTestView key={`${activeSelectedProjectId}:${selectedDevice?.id ?? "none"}`} projectId={activeSelectedProjectId} devices={selectedDevice ? [selectedDevice] : []} templateSignals={selectedTemplate?.dashboard.project_id === activeSelectedProjectId ? selectedTemplate.signals : []} latest={activeLatest} accountMode={isAccountMode} guide={connectionGuideProject === activeSelectedProjectId ? {
+          onBack: () => openSelectedTemplateStudio("Code"),
+          onFinish: () => { setConnectionGuideProject(null); setView("dashboard"); }
+        } : undefined} />}
         {view === "schedules" && (
           <SchedulesPage
             accountMode={isAccountMode}
@@ -817,7 +893,7 @@ export function App() {
 
 function EmailVerificationLink({ token, onSignIn }: { token: string; onSignIn: () => void }) {
   const [state, setState] = useState<"loading" | "success" | "error">("loading");
-  const [message, setMessage] = useState("Verifying your Hesh IoT email...");
+  const [message, setMessage] = useState("Verifying your HeshIoT email...");
 
   useEffect(() => {
     let mounted = true;
@@ -861,7 +937,6 @@ function DashboardProjectSelector({ projects, selectedProjectId, open, onToggle,
   const selectedProject = projects.find((project) => project.id === selectedProjectId) ?? projects[0];
   return (
     <div className="project-switcher spark-page-header-selector spark-select" data-testid="dashboard-header-selector">
-      <span>Dashboard</span>
       <button
         type="button"
         className="spark-select-trigger"
@@ -870,7 +945,7 @@ function DashboardProjectSelector({ projects, selectedProjectId, open, onToggle,
         aria-expanded={open}
         onClick={onToggle}
       >
-        <strong>{selectedProject?.name ?? "Select dashboard"}</strong>
+        <strong title={selectedProject?.name}>{selectedProject?.name ?? "Select dashboard"}</strong>
         <ChevronDown size={18} aria-hidden="true" />
       </button>
       {open && (
@@ -880,6 +955,7 @@ function DashboardProjectSelector({ projects, selectedProjectId, open, onToggle,
               type="button"
               role="option"
               aria-selected={project.id === selectedProjectId}
+              title={project.name}
               className={project.id === selectedProjectId ? "spark-select-option selected" : "spark-select-option"}
               key={project.id}
               onClick={() => onSelect(project.id)}
@@ -937,7 +1013,7 @@ function LaunchWizardPanel({
   const steps = [
     { title: "Choose template", detail: `${templateCount}/10 templates ready`, action: "Open template studio", onClick: onOpenTemplate, icon: Workflow },
     { title: "Create project", detail: `${projectCount}/10 projects ready`, action: "Open project setup", onClick: onOpenProjects, icon: MapPinned },
-    { title: "Add datastreams", detail: `${datastreamCount} virtual pins mapped`, action: "Edit datastreams", onClick: onOpenDatastreams, icon: Database },
+    { title: "Add signals", detail: `${datastreamCount} signals mapped`, action: "Edit signals", onClick: onOpenDatastreams, icon: Database },
     { title: "Add device", detail: `${deviceCount}/10 devices provisioned`, action: "Open devices", onClick: onOpenDevices, icon: Cpu },
     { title: "Generate Arduino code", detail: `Sketch targets ${selectedDeviceName}`, action: "Open code generator", onClick: onOpenCode, icon: TerminalSquare },
     { title: "Board test", detail: "MQTT telemetry and command ACK", action: "Open board test", onClick: onOpenLiveTest, icon: PlugZap }
@@ -957,18 +1033,17 @@ function LaunchWizardPanel({
   }
 
   return (
-    <section className="launch-wizard-panel" data-testid="launch-wizard-panel" aria-label="Hesh IoT first-use launch wizard">
+    <section className="launch-wizard-panel" data-testid="launch-wizard-panel" aria-label="HeshIoT first-use launch wizard">
       <div className="launch-wizard-copy">
-        <span className="section-kicker">Customer onboarding</span>
-        <h2>Hesh IoT Launch Wizard</h2>
-        <p>Start from a reusable template, create the customer project, map V-pins, then provision the board token, Arduino code and live proof.</p>
+        <h2>HeshIoT Launch Wizard</h2>
+        <p>Create a project, connect a device, and check that its first reading reaches your dashboard.</p>
         <div className="launch-wizard-status" role="status" aria-label="Guided setup progress">
           <span><CheckCircle2 size={16} /><strong>6 guided steps</strong></span>
           <small>Follow the path to connect {selectedProjectName} to {selectedDeviceName}.</small>
         </div>
         {accountMode && (
           <div className="account-quickstart-card" data-testid="account-quickstart-card">
-            <span className="section-kicker">Account Quick Start Builder</span>
+            <span className="section-kicker">Start with a template</span>
             <div className="account-quickstart-grid">
               <label>
                 Project name
@@ -1040,7 +1115,7 @@ function LaunchWizardPanel({
   );
 }
 
-function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: { projectId: string; devices: Device[]; latest: Record<string, Telemetry>; accountMode?: boolean }) {
+function LiveBoardTestView({ projectId, devices, templateSignals, latest, accountMode = false, guide }: { projectId: string; devices: Device[]; templateSignals: DeviceTemplate["signals"]; latest: Record<string, Telemetry>; accountMode?: boolean; guide?: { onBack: () => void; onFinish: () => void } }) {
   const fallback = useMemo<LiveBoardTestPayload>(() => ({
     tenant_id: tenantFromDeviceTopic(devices[0]?.telemetry_topic) ?? "demo-tenant",
     project_id: projectId,
@@ -1064,13 +1139,29 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
   const [commandLogs, setCommandLogs] = useState<CommandLogItem[]>([]);
   const [status, setStatus] = useState<"connecting" | "live" | "offline">("connecting");
   const [quickTestStatus, setQuickTestStatus] = useState<"idle" | "publishing" | "published" | "error">("idle");
+  const [readingCheck, setReadingCheck] = useState(0);
+  const [testSignalId, setTestSignalId] = useState("");
+  const [attempt, setAttempt] = useState<{ id: string; acceptedAt: number }>();
+  const [statusTime, setStatusTime] = useState(0);
+  useEffect(() => {
+    if (!attempt) return;
+    const timer = window.setTimeout(() => setStatusTime(Date.now()), ACK_WAIT_MS + 10);
+    return () => window.clearTimeout(timer);
+  }, [attempt]);
 
   useEffect(() => {
     let mounted = true;
     async function load() {
       if (accountMode) {
-        setPayload(fallback);
-        setStatus(devices.length ? "live" : "offline");
+        try {
+          const rows = await api.latest(projectId);
+          if (!mounted) return;
+          const readings = Object.fromEntries(rows.map((row) => [`${row.device_id}:${row.signal_id}`, row]));
+          setPayload({ ...fallback, latest: readings });
+          setStatus("live");
+        } catch {
+          if (mounted) setStatus("offline");
+        }
         return;
       }
       try {
@@ -1090,37 +1181,49 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
       mounted = false;
       window.clearInterval(id);
     };
-  }, [accountMode, devices, fallback, projectId, latest]);
+  }, [accountMode, fallback, projectId, readingCheck]);
 
   const device = payload.devices[0] ?? fallback.devices[0];
   const latestRows = Object.values(payload.latest).filter((reading) => reading.device_id === device?.id);
   const hasTelemetry = latestRows.length > 0;
-  const hasCommand = commandLogs.some((log) => log.status !== "ack");
-  const hasAck = commandLogs.some((log) => log.status === "ack");
+  const hasMappedReading = latestRows.some((reading) => templateSignals.some((signal) => signal.signal_id === reading.signal_id) && (!accountMode || (reading.origin === "device" && Date.parse(reading.server_at) >= Date.now() - 10 * 60_000)));
+  const testSignals = templateSignals.filter((signal) => signal.dataType === "boolean");
+  const hasCommand = accountMode ? Boolean(attempt) : commandLogs.some((log) => log.status !== "ack");
+  const trackedStatus = attempt ? boardTestStatus(attempt, commandLogs, statusTime) : null;
+  const hasAck = accountMode ? trackedStatus === "Device acknowledged" : commandLogs.some((log) => log.status === "ack");
   const telemetryTimes = latestRows
     .map((reading) => reading.server_at)
     .sort()
   const lastTelemetryAt = telemetryTimes[telemetryTimes.length - 1];
   const lastCommand = commandLogs.find((log) => log.status !== "ack");
-  const lastAck = commandLogs.find((log) => log.status === "ack");
-  const quickTestChannel = device?.id === "device-home" ? "V0" : "V3";
-  const quickTestTopic = (device?.command_topic ?? "spark/v1/demo-tenant/device-irrigation/command/{channel}").replace("{channel}", quickTestChannel);
+  const lastAck = commandLogs.find((log) => log.status === "ack" && (!accountMode || (attempt && log.command_id === attempt.id)));
+  const quickTestChannel = accountMode ? (testSignalId || testSignals[0]?.signal_id || "") : device?.id === "device-home" ? "S0" : "S3";
+  const quickTestTopic = (device?.command_topic ?? "spark/v1/demo-tenant/device-irrigation/command/{signal_id}").replace("{signal_id}", quickTestChannel);
   const quickTestAckTopic = quickTestTopic.replace("/command/", "/ack/");
   const quickTestPayload = "{\"value\":true}";
 
   async function publishQuickTestCommand() {
-    if (!device?.id) return;
+    if (!device?.id || !quickTestChannel) return;
     setQuickTestStatus("publishing");
+    setAttempt(undefined);
     try {
       if (accountMode) {
-        await api.command(device.id, quickTestChannel, true);
+        const result = await api.testCommand(device.id, quickTestChannel, true);
+        if (result.status !== "published" || !result.command_id) {
+          setQuickTestStatus("error");
+          return;
+        }
+        const now = Date.now();
+        setStatusTime(now);
+        setAttempt({ id: result.command_id, acceptedAt: now });
         setQuickTestStatus("published");
         const queuedLog = {
           id: `local-command-${Date.now()}`,
           device_id: device.id,
-          channel: quickTestChannel,
+          signal_id: quickTestChannel,
           value: true,
-          status: "Command queued",
+          status: "published",
+          command_id: result.command_id,
           created_at: new Date().toISOString()
         };
         try {
@@ -1161,11 +1264,25 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
 
   return (
     <section className="support-page live-test-page live-system-page" data-testid="live-test-page">
+      {guide && (
+        <section className="panel connection-guide" aria-labelledby="connection-guide-title">
+          <div>
+            <span className="section-kicker">Connect a device · 3 of 3</span>
+            <h2 id="connection-guide-title">Verify your first reading</h2>
+            <p role="status">{status === "offline" ? "Couldn’t check for readings. Try again." : hasMappedReading ? `Reading received from ${device?.name}.` : `Waiting for ${device?.name ?? "your device"} to send a mapped signal. Leave your board powered on; this screen checks automatically.`}</p>
+          </div>
+          <div className="connection-guide-actions">
+            <button type="button" onClick={guide.onBack}>Back to sketch</button>
+            {hasMappedReading && status === "live"
+              ? <button className="primary" type="button" onClick={guide.onFinish}>Open live dashboard <ArrowRight size={16} /></button>
+              : <button className="primary" type="button" onClick={() => setReadingCheck((value) => value + 1)}>Check again</button>}
+          </div>
+        </section>
+      )}
       <div className="support-hero live-test-hero live-system-hero" data-testid="live-test-hero">
         <div>
-          <span className="section-kicker">Board Test</span>
           <h2>Verify your ESP32 / NodeMCU connection</h2>
-          <p>A clean hardware proof screen for real telemetry, dashboard commands and board ACK packets.</p>
+          <p>Check whether the board sends a reading and acknowledges a test command.</p>
         </div>
         <div className="support-metrics">
           <span><strong>{device?.board ?? "Board"}</strong><small>Selected device</small></span>
@@ -1176,24 +1293,20 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
 
       <section className="board-health-strip" data-testid="board-health-strip">
         <BoardHealthItem
-          state={status === "live" ? "good" : "warn"}
-          label="MQTT connected"
+          label="MQTT endpoint"
           value={status === "live" ? `${payload.mqtt.host}:${payload.mqtt.port}` : "Check API and broker"}
         />
         <BoardHealthItem
-          state={hasTelemetry ? "good" : "warn"}
           label="Last telemetry"
           value={lastTelemetryAt ? new Date(lastTelemetryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "Waiting for telemetry"}
         />
         <BoardHealthItem
-          state={hasCommand ? "good" : "warn"}
           label="Last command"
-          value={lastCommand ? `${lastCommand.channel} ${formatCommandValue(lastCommand.value)}` : "Waiting for command"}
+          value={lastCommand ? `${lastCommand.signal_id} ${formatCommandValue(lastCommand.value)}` : "Waiting for command"}
         />
         <BoardHealthItem
-          state={hasAck ? "good" : "warn"}
           label="Last ACK"
-          value={lastAck ? `${lastAck.channel} ACK received` : "Waiting for ACK"}
+          value={lastAck ? `${lastAck.signal_id} ACK received` : "Waiting for ACK"}
         />
       </section>
 
@@ -1201,13 +1314,13 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
         <div>
           <span className="section-kicker">Connection proof</span>
           <h2>Three checks before handover</h2>
-          <p>Telemetry must arrive, Hesh IoT must publish a command, and the board should return an ACK.</p>
+          <p>Telemetry must arrive, HeshIoT must publish a command, and the board should return an ACK.</p>
         </div>
         <div className="proof-steps">
           <ProofStep
             state={hasTelemetry ? "complete" : "waiting"}
             title="Telemetry received"
-            body={hasTelemetry ? "Latest V-pin readings are landing from the selected board." : "Waiting for MQTT or HTTP telemetry from the selected board."}
+            body={hasTelemetry ? "Latest signal readings are landing from the selected board." : "Waiting for MQTT or HTTP telemetry from the selected board."}
           />
           <ProofStep
             state={hasCommand ? "complete" : "waiting"}
@@ -1234,10 +1347,11 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
           <QuickCopyField label="Expected board ACK" value={quickTestAckTopic} copyLabel="Copy expected ACK topic" />
         </div>
         <div className="quick-test-actions">
-          <button className="primary" onClick={publishQuickTestCommand} disabled={quickTestStatus === "publishing"}>
+          {accountMode && testSignals.length > 0 && <SparkSelect ariaLabel="Test signal" value={quickTestChannel} onChange={setTestSignalId} options={testSignals.map((signal) => ({ value: signal.signal_id, label: `${signal.signal_id} · ${signal.name}` }))} />}
+          <button className="primary" onClick={publishQuickTestCommand} disabled={!quickTestChannel || quickTestStatus === "publishing"}>
             <PlugZap size={16} />{quickTestStatus === "publishing" ? "Sending..." : "Send test command"}
           </button>
-          <span className={`quick-test-status ${quickTestStatus}`}>{quickTestStatus === "idle" ? "Ready to test" : quickTestStatus}</span>
+          <span role="status" className={`quick-test-status ${quickTestStatus}`}>{accountMode ? (trackedStatus ?? (!quickTestChannel ? "No boolean command signal in this template" : quickTestStatus === "error" ? "Could not send command" : quickTestStatus === "publishing" ? "Sending…" : "Ready to test")) : quickTestStatus === "idle" ? "Ready to test" : quickTestStatus}</span>
         </div>
       </section>
 
@@ -1249,7 +1363,7 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
         <ul>
           <li><strong>Token</strong><span>Token must match the selected device. Regenerate and reupload code if the board was shared or lost.</span></li>
           <li><strong>Topic</strong><span>Topic must use the same tenant and device ID shown in Board Test.</span></li>
-          <li><strong>Channel</strong><span>Channel must match the dashboard V pin, for example V0 for temperature or V3 for relay control.</span></li>
+          <li><strong>Signal ID</strong><span>The signal ID must match the dashboard binding, for example S0 for temperature or S3 for relay control.</span></li>
         </ul>
       </section>
 
@@ -1269,35 +1383,35 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
 
           <article className="live-topic-card">
             <div className="panel-title"><TerminalSquare size={18} /><h2>Board publish topics</h2></div>
-            <p>Use these exact patterns in Arduino IDE. Replace <strong>{"{channel}"}</strong> with V0, V1, V2 and so on.</p>
-            <code>{device?.telemetry_topic ?? "spark/v1/demo-tenant/device-irrigation/telemetry/{channel}"}</code>
-            <code>{device?.command_topic ?? "spark/v1/demo-tenant/device-irrigation/command/{channel}"}</code>
+            <p>Use these exact patterns in Arduino IDE. Replace <strong>{"{signal_id}"}</strong> with a signal ID such as S0, S1 or S2.</p>
+            <code>{device?.telemetry_topic ?? "spark/v1/demo-tenant/device-irrigation/telemetry/{signal_id}"}</code>
+            <code>{device?.command_topic ?? "spark/v1/demo-tenant/device-irrigation/command/{signal_id}"}</code>
           </article>
         </div>
       </details>
 
       <section className="panel live-values-panel">
-        <div className="panel-title"><Database size={18} /><h2>Latest received V pins</h2></div>
+        <div className="panel-title"><Database size={18} /><h2>Latest signal readings</h2></div>
         <div className="live-values-grid">
           {latestRows.length ? latestRows.map((reading) => (
-            <article key={`${reading.device_id}:${reading.channel}`} className="live-value-card">
-              <span>{reading.channel}</span>
+            <article key={`${reading.device_id}:${reading.signal_id}`} className="live-value-card">
+              <span>{reading.signal_id}</span>
               <strong>{formatLiveValue(reading.value)}{reading.unit ?? ""}</strong>
               <small>{new Date(reading.server_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</small>
             </article>
-          )) : <div className="empty-state"><strong>No board data yet</strong><p>Publish MQTT telemetry to V0, V1 or another virtual pin and this panel will update.</p></div>}
+          )) : <div className="empty-state"><strong>No board data yet</strong><p>Publish MQTT telemetry to S0, S1 or another signal ID and this panel will update.</p></div>}
         </div>
       </section>
 
       <section className="panel command-monitor-panel live-system-command-monitor" data-testid="live-command-monitor">
         <div className="panel-title"><TerminalSquare size={18} /><h2>Command monitor</h2></div>
-        <p>Shows commands sent by Hesh IoT and ACK packets returned by the board.</p>
+        <p>Shows commands sent by HeshIoT and ACK packets returned by the board.</p>
         <div className="command-log-list">
           {commandLogs.length ? commandLogs.map((log) => (
             <article key={log.id} className={`command-log-row ${log.status}`}>
               <span className="command-log-status">{log.status === "ack" ? "Board ACK" : log.status}</span>
               <div>
-                <strong>{log.channel}</strong>
+                <strong>{log.signal_id}</strong>
                 <code>{formatCommandValue(log.value)}</code>
               </div>
               <time>{new Date(log.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time>
@@ -1311,14 +1425,11 @@ function LiveBoardTestView({ projectId, devices, latest, accountMode = false }: 
   );
 }
 
-function BoardHealthItem({ state, label, value }: { state: "good" | "warn"; label: string; value: string }) {
+function BoardHealthItem({ label, value }: { label: string; value: string }) {
   return (
-    <article className={`board-health-item ${state}`}>
-      <span>{state === "good" ? <CheckCircle2 size={16} /> : <RadioTower size={16} />}</span>
-      <div>
-        <small>{label}</small>
-        <strong>{value}</strong>
-      </div>
+    <article className="board-health-item">
+      <small>{label}</small>
+      <strong>{value}</strong>
     </article>
   );
 }
@@ -1336,7 +1447,7 @@ function QuickCopyField({ label, value, copyLabel }: { label: string; value: str
 function ProofStep({ state, title, body }: { state: "complete" | "waiting"; title: string; body: string }) {
   return (
     <article className={`proof-step ${state}`}>
-      <span>{state === "complete" ? <CheckCircle2 size={16} /> : <RadioTower size={16} />}</span>
+      <span aria-hidden="true">{state === "complete" ? <CheckCircle2 size={16} /> : "—"}</span>
       <div>
         <strong>{title}</strong>
         <p>{body}</p>
@@ -1366,8 +1477,8 @@ function tenantFromDeviceTopic(topic?: string) {
 
 function buildStarterTemplateDraft(project: Project, dashboard: Dashboard, device: Device | undefined, board: DeviceTemplate["board"], preset: TemplatePreset): DeviceTemplate {
   const seedStreams = starterDatastreams(preset);
-  const datastreams = seedStreams.map((stream, index) => ({ ...stream, id: `ds-${project.id}-${index}` }));
-  const widgets = datastreams.slice(0, 10).map((stream, index) => {
+  const signals = seedStreams.map((stream, index) => ({ ...stream, id: `ds-${project.id}-${index}` }));
+  const widgets = signals.slice(0, 10).map((stream, index) => {
     const type = widgetTypeForTemplateStream(stream.dataType);
     const isWide = type === "gps" || type === "camera" || type === "serial_lcd";
     return {
@@ -1379,8 +1490,8 @@ function buildStarterTemplateDraft(project: Project, dashboard: Dashboard, devic
       w: isWide ? 6 : 3,
       h: isWide ? 3 : 2,
       deviceId: device?.id ?? "",
-      channel: stream.pin,
-      datastreamId: stream.id,
+      signal_id: stream.signal_id,
+      signalRecordId: stream.id,
       unit: stream.unit,
       min: stream.min,
       max: stream.max,
@@ -1394,13 +1505,13 @@ function buildStarterTemplateDraft(project: Project, dashboard: Dashboard, devic
     board,
     description: `${preset} template for ${project.name}`,
     revision: 1,
-    datastreams,
-    notifications: datastreams[0] ? [{
-      id: `rule-${project.id}-${datastreams[0].pin}`,
-      name: `${datastreams[0].name} Alert`,
-      datastreamId: datastreams[0].id,
+    signals,
+    notifications: signals[0] ? [{
+      id: `rule-${project.id}-${signals[0].signal_id}`,
+      name: `${signals[0].name} Alert`,
+      signalRecordId: signals[0].id,
       operator: ">",
-      threshold: datastreams[0].max ? Math.round(datastreams[0].max * 0.8) : 1,
+      threshold: signals[0].max ? Math.round(signals[0].max * 0.8) : 1,
       channel: "push",
       cooldownMinutes: 15
     }] : [],
@@ -1454,21 +1565,21 @@ function extractApiErrorDetail(rawMessage: string) {
 function cloneTemplateForProject(source: DeviceTemplate, project: Project, dashboard: Dashboard, device?: Device): DeviceTemplate {
   const idSuffix = `${project.id}-${Date.now().toString(36)}`;
   const streamIdMap = new Map<string, string>();
-  const datastreams = source.datastreams.map((stream, index) => {
+  const signals = source.signals.map((stream, index) => {
     const id = `ds-${idSuffix}-${index}`;
     streamIdMap.set(stream.id, id);
     return { ...stream, id };
   });
   const widgets = source.dashboard.widgets.map((widget, index) => {
-    const datastreamId = widget.datastreamId ? streamIdMap.get(widget.datastreamId) : undefined;
-    const stream = datastreams.find((item) => item.id === datastreamId);
+    const signalRecordId = widget.signalRecordId ? streamIdMap.get(widget.signalRecordId) : undefined;
+    const stream = signals.find((item) => item.id === signalRecordId);
     return {
       ...widget,
       id: `w-${idSuffix}-${index}`,
-      datastreamId,
+      signalRecordId,
       deviceId: device?.id ?? "",
       title: stream?.name ?? widget.title,
-      channel: stream?.pin ?? widget.channel,
+      signal_id: stream?.signal_id ?? widget.signal_id,
       unit: stream?.unit ?? widget.unit,
       min: stream?.min ?? widget.min,
       max: stream?.max ?? widget.max,
@@ -1478,7 +1589,7 @@ function cloneTemplateForProject(source: DeviceTemplate, project: Project, dashb
   const notifications = source.notifications.map((rule, index) => ({
     ...rule,
     id: `rule-${idSuffix}-${index}`,
-    datastreamId: streamIdMap.get(rule.datastreamId) ?? datastreams[0]?.id ?? rule.datastreamId
+    signalRecordId: streamIdMap.get(rule.signalRecordId) ?? signals[0]?.id ?? rule.signalRecordId
   }));
   return {
     ...source,
@@ -1486,7 +1597,7 @@ function cloneTemplateForProject(source: DeviceTemplate, project: Project, dashb
     name: project.name,
     description: `${source.name} template applied to ${project.name}`,
     revision: 1,
-    datastreams,
+    signals,
     notifications,
     dashboard: {
       ...dashboard,
@@ -1511,35 +1622,35 @@ function bindUnassignedTemplateWidgetsToDevice(template: DeviceTemplate, device:
 function starterDatastreams(preset: TemplatePreset) {
   const streams = {
     "Smart Irrigation": [
-      ["Temperature", "V0", "float", "C", 0, 100, "#2563eb"],
-      ["Humidity", "V1", "integer", "%", 0, 100, "#0ea5e9"],
-      ["Soil Moisture", "V2", "integer", "%", 0, 100, "#10b981"],
-      ["Pump Control", "V3", "boolean", "", 0, 1, "#f59e0b"],
-      ["GPS Location", "V4", "gps", "", undefined, undefined, "#2563eb"],
-      ["Camera Snapshot", "V5", "image", "", undefined, undefined, "#7c3aed"]
+      ["Temperature", "S0", "float", "C", 0, 100, "#2563eb"],
+      ["Humidity", "S1", "integer", "%", 0, 100, "#0ea5e9"],
+      ["Soil Moisture", "S2", "integer", "%", 0, 100, "#10b981"],
+      ["Pump Control", "S3", "boolean", "", 0, 1, "#f59e0b"],
+      ["GPS Location", "S4", "gps", "", undefined, undefined, "#2563eb"],
+      ["Camera Snapshot", "S5", "image", "", undefined, undefined, "#7c3aed"]
     ],
     "Smart Home": [
-      ["Room Temperature", "V0", "float", "C", 0, 60, "#2563eb"],
-      ["Main Switch", "V1", "boolean", "", 0, 1, "#10b981"],
-      ["LED State", "V2", "boolean", "", 0, 1, "#f59e0b"],
-      ["Power Meter", "V3", "float", "W", 0, 5000, "#0ea5e9"],
-      ["LCD Message", "V4", "string", "", undefined, undefined, "#64748b"]
+      ["Room Temperature", "S0", "float", "C", 0, 60, "#2563eb"],
+      ["Main Switch", "S1", "boolean", "", 0, 1, "#10b981"],
+      ["LED State", "S2", "boolean", "", 0, 1, "#f59e0b"],
+      ["Power Meter", "S3", "float", "W", 0, 5000, "#0ea5e9"],
+      ["LCD Message", "S4", "string", "", undefined, undefined, "#64748b"]
     ],
     "Energy Monitor": [
-      ["Voltage", "V0", "float", "V", 0, 260, "#2563eb"],
-      ["Current", "V1", "float", "A", 0, 100, "#0ea5e9"],
-      ["Power", "V2", "float", "W", 0, 10000, "#10b981"],
-      ["Energy", "V3", "float", "kWh", 0, 1000, "#f59e0b"],
-      ["Relay", "V4", "boolean", "", 0, 1, "#7c3aed"]
+      ["Voltage", "S0", "float", "V", 0, 260, "#2563eb"],
+      ["Current", "S1", "float", "A", 0, 100, "#0ea5e9"],
+      ["Power", "S2", "float", "W", 0, 10000, "#10b981"],
+      ["Energy", "S3", "float", "kWh", 0, 1000, "#f59e0b"],
+      ["Relay", "S4", "boolean", "", 0, 1, "#7c3aed"]
     ],
     Blank: [
-      ["Value", "V0", "float", "", 0, 100, "#2563eb"]
+      ["Value", "S0", "float", "", 0, 100, "#2563eb"]
     ]
-  } satisfies Record<TemplatePreset, Array<[string, `V${number}`, DeviceTemplate["datastreams"][number]["dataType"], string, number | undefined, number | undefined, string]>>;
-  return streams[preset].map(([name, pin, dataType, unit, min, max, color]) => ({ name, pin, dataType, unit, min, max, color }));
+  } satisfies Record<TemplatePreset, Array<[string, `S${number}`, DeviceTemplate["signals"][number]["dataType"], string, number | undefined, number | undefined, string]>>;
+  return streams[preset].map(([name, signal_id, dataType, unit, min, max, color]) => ({ name, signal_id, dataType, unit, min, max, color }));
 }
 
-function widgetTypeForTemplateStream(dataType: DeviceTemplate["datastreams"][number]["dataType"]) {
+function widgetTypeForTemplateStream(dataType: DeviceTemplate["signals"][number]["dataType"]) {
   if (dataType === "boolean") return "switch";
   if (dataType === "gps") return "gps";
   if (dataType === "image") return "camera";
@@ -1589,7 +1700,7 @@ function TemplateLibrary({
     try {
       const created = await onCreateTemplate(draftProjectId, draftBoard, draftPreset);
       setCreateState("saved");
-      setCreateMessage("Template created. Open studio to configure datastreams, dashboard and code.");
+      setCreateMessage("Template created. Open studio to configure signals, the dashboard and code.");
       setCreateOpen(false);
       onOpen(created);
     } catch {
@@ -1622,7 +1733,7 @@ function TemplateLibrary({
           <div>
             <span className="section-kicker">New device template</span>
             <h2>Create template</h2>
-            <p>Create a reusable template first. Later, when you create a project, choose this template to generate the project dashboard, V-pins and Arduino-ready bindings.</p>
+            <p>Create a reusable template first. Later, when you create a project, choose this template to generate the project dashboard, signals and Arduino-ready bindings.</p>
           </div>
           <div className="project-create-grid">
             <label>
@@ -1645,7 +1756,7 @@ function TemplateLibrary({
             </label>
             <div className="template-starter-help">
               <strong>What this does</strong>
-              <span>Pre-fills V-pins, starter widgets and notification rules. You can edit everything inside Template Studio.</span>
+              <span>Pre-fills signals, starter widgets and notification rules. You can edit everything inside Template Studio.</span>
             </div>
           </div>
           <div className="provisioning-actions">
@@ -1681,13 +1792,13 @@ function TemplateLibrary({
               <p>{template.description}</p>
             </div>
             <div className="project-stat-row">
-              <span><strong>{template.datastreams.length}</strong><small>Virtual pins</small></span>
+              <span><strong>{template.signals.length}</strong><small>Signals</small></span>
               <span><strong>{template.dashboard.widgets.length}</strong><small>Widgets</small></span>
               <span><strong>{template.notifications.length}</strong><small>Alerts</small></span>
             </div>
             <div className="template-channel-strip">
-              {template.datastreams.slice(0, 5).map((stream) => <span key={stream.id}>{stream.pin}</span>)}
-              {template.datastreams.length > 5 && <span>+{template.datastreams.length - 5}</span>}
+              {template.signals.slice(0, 5).map((stream) => <span key={stream.id}>{stream.signal_id}</span>)}
+              {template.signals.length > 5 && <span>+{template.signals.length - 5}</span>}
             </div>
             <div className="entity-card-actions">
               <button className="template-open-button entity-edit-button" onClick={() => onOpen(template)} aria-label={`Open studio / Edit template ${template.name}`}>
@@ -1789,9 +1900,8 @@ function ProjectsView({ projects, templates, accountMode = false, onCreateProjec
       {createOpen && (
         <article className="panel project-create-card" data-testid="project-create-form">
           <div>
-            <span className="section-kicker">New customer workspace</span>
             <h2>Create a project</h2>
-            <p>Each project chooses a reusable template, then binds one or more devices to that dashboard and V-pin contract.</p>
+            <p>A project keeps its devices, dashboard, and data together. Choose a template to start with a ready-made setup.</p>
           </div>
           <div className="project-create-grid">
             <label>
@@ -1851,7 +1961,7 @@ function ProjectsView({ projects, templates, accountMode = false, onCreateProjec
             )}
             <div className="project-stat-row">
               <span><strong>{template?.board}</strong><small>Board</small></span>
-              <span><strong>{template?.datastreams.length ?? 0}</strong><small>V pins</small></span>
+              <span><strong>{template?.signals.length ?? 0}</strong><small>Signals</small></span>
               <span><strong>{template?.dashboard.widgets.length ?? 0}</strong><small>Widgets</small></span>
             </div>
             <div className="entity-card-actions">

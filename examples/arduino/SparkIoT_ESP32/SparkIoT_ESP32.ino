@@ -16,12 +16,12 @@ const char* SPARK_DEVICE_ID = "device-irrigation";
 const char* SPARK_DEVICE_TOKEN = "spk_dev_irrigation_demo_9f3a";
 const char* commandTopic = "spark/v1/demo-tenant/device-irrigation/command/#";
 
-const char* TOPIC_TELEMETRY_V0 = "spark/v1/demo-tenant/device-irrigation/telemetry/V0";
-const char* TOPIC_TELEMETRY_V1 = "spark/v1/demo-tenant/device-irrigation/telemetry/V1";
-const char* TOPIC_TELEMETRY_V2 = "spark/v1/demo-tenant/device-irrigation/telemetry/V2";
-const char* TOPIC_TELEMETRY_V3 = "spark/v1/demo-tenant/device-irrigation/telemetry/V3";
-const char* TOPIC_TELEMETRY_V5 = "spark/v1/demo-tenant/device-irrigation/telemetry/V5";
-const char* TOPIC_ACK_V3 = "spark/v1/demo-tenant/device-irrigation/ack/V3";
+const char* TOPIC_TELEMETRY_S0 = "spark/v1/demo-tenant/device-irrigation/telemetry/S0";
+const char* TOPIC_TELEMETRY_S1 = "spark/v1/demo-tenant/device-irrigation/telemetry/S1";
+const char* TOPIC_TELEMETRY_S2 = "spark/v1/demo-tenant/device-irrigation/telemetry/S2";
+const char* TOPIC_TELEMETRY_S3 = "spark/v1/demo-tenant/device-irrigation/telemetry/S3";
+const char* TOPIC_TELEMETRY_S5 = "spark/v1/demo-tenant/device-irrigation/telemetry/S5";
+const char* TOPIC_ACK_S3 = "spark/v1/demo-tenant/device-irrigation/ack/S3";
 
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
@@ -61,11 +61,13 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
   Serial.print(" -> ");
   Serial.println(payloadText);
 
-  if (topicText.endsWith("/V3")) {
+  if (topicText.endsWith("/S3")) {
     bool pumpOn = payloadText == "1" || payloadText == "true" || payloadText.indexOf("\"value\":true") >= 0;
+#ifdef LED_BUILTIN
     digitalWrite(LED_BUILTIN, pumpOn ? LOW : HIGH);
-    publishJson(TOPIC_TELEMETRY_V3, pumpOn ? "true" : "false", "");
-    publishAck(TOPIC_ACK_V3, pumpOn, "Pump command applied");
+#endif
+    publishJson(TOPIC_TELEMETRY_S3, pumpOn ? "true" : "false", "");
+    publishAck(TOPIC_ACK_S3, pumpOn, "Pump command applied");
   }
 }
 
@@ -100,8 +102,10 @@ void connectMqtt() {
 
 void setup() {
   Serial.begin(115200);
+#ifdef LED_BUILTIN
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, HIGH);
+#endif
   connectWiFi();
   mqtt.setServer(BROKER_HOST, BROKER_PORT);
   mqtt.setCallback(onMqttMessage);
@@ -113,9 +117,9 @@ void loop() {
 
   if (millis() - lastPublishMs > 5000) {
     lastPublishMs = millis();
-    publishJson(TOPIC_TELEMETRY_V0, "29.4", "C");
-    publishJson(TOPIC_TELEMETRY_V1, "63", "%");
-    publishJson(TOPIC_TELEMETRY_V2, "71", "%");
-    publishJson(TOPIC_TELEMETRY_V5, "{\"lat\":3.139,\"lng\":101.6869,\"speed\":14,\"accuracy\":8}", "");
+    publishJson(TOPIC_TELEMETRY_S0, "29.4", "C");
+    publishJson(TOPIC_TELEMETRY_S1, "63", "%");
+    publishJson(TOPIC_TELEMETRY_S2, "71", "%");
+    publishJson(TOPIC_TELEMETRY_S5, "{\"lat\":3.139,\"lng\":101.6869,\"speed\":14,\"accuracy\":8}", "");
   }
 }

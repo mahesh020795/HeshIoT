@@ -40,6 +40,11 @@ public:
   bool virtualWrite(const char* channel, int value, const char* unit = "");
   bool virtualWrite(const char* channel, bool value, const char* unit = "");
   bool virtualWrite(const char* channel, const char* value, const char* unit = "");
+  bool writeSignal(const char* signalId, float value, const char* unit = "") { return virtualWrite(signalId, value, unit); }
+  bool writeSignal(const char* signalId, double value, const char* unit = "") { return virtualWrite(signalId, static_cast<float>(value), unit); }
+  bool writeSignal(const char* signalId, int value, const char* unit = "") { return virtualWrite(signalId, value, unit); }
+  bool writeSignal(const char* signalId, bool value, const char* unit = "") { return virtualWrite(signalId, value, unit); }
+  bool writeSignal(const char* signalId, const char* value, const char* unit = "") { return virtualWrite(signalId, value, unit); }
 
   bool setLocation(const char* channel, float lat, float lng, float speed = 0, float accuracy = 0);
   bool setCameraUrl(const char* channel, const char* url);
@@ -76,6 +81,7 @@ private:
   const char* _token;
   const char* _lastError;
   int _lastMqttState;
+  char _activeCommandId[33] = {};
 
   unsigned long _lastReconnectAttempt;
 

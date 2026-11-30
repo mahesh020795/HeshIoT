@@ -43,8 +43,8 @@ class SmokeConfig:
 
 DEMO_COMMAND_PATH = "/demo/devices/{device_id}/commands"
 DEMO_COMMAND_LOGS_PATH = "/demo/devices/{device_id}/command-logs"
-DEFAULT_TELEMETRY_PATH = "telemetry/V0"
-DEFAULT_ACK_PATH = "ack/V3"
+DEFAULT_TELEMETRY_PATH = "telemetry/S0"
+DEFAULT_ACK_PATH = "ack/S3"
 
 
 def parse_args(argv: list[str]) -> SmokeConfig:
@@ -53,8 +53,8 @@ def parse_args(argv: list[str]) -> SmokeConfig:
     parser.add_argument("--tenant-id", default="demo-tenant")
     parser.add_argument("--device-id", default="device-irrigation")
     parser.add_argument("--token", default="spk_dev_irrigation_demo_9f3a")
-    parser.add_argument("--telemetry-channel", default="V0")
-    parser.add_argument("--command-channel", default="V3")
+    parser.add_argument("--telemetry-channel", default="S0")
+    parser.add_argument("--command-channel", default="S3")
     parser.add_argument("--mqtt-host", default="localhost")
     parser.add_argument("--mqtt-port", type=int, default=1883)
     parser.add_argument("--compose-service", default="mosquitto")
@@ -145,7 +145,7 @@ def wait_for_ack(config: SmokeConfig) -> list[dict[str, Any]]:
     deadline = time.time() + config.timeout_seconds
     while time.time() < deadline:
         logs = request_json("GET", command_logs_url(config))
-        if any(log.get("status") == "ack" and log.get("channel") == config.command_channel for log in logs):
+        if any(log.get("status") == "ack" and log.get("signal_id") == config.command_channel for log in logs):
             return logs
         time.sleep(1)
     raise TimeoutError(f"No ACK log for {config.device_id}:{config.command_channel} after {config.timeout_seconds}s")
@@ -158,7 +158,7 @@ def run_smoke(config: SmokeConfig) -> None:
     ready = request_json("GET", f"{config.api_base.replace('/api/v1', '')}/health/ready")
     print(f"health: {ready}")
 
-    print(f"publish telemetry/V0 -> {telemetry_topic(config)}")
+    print(f"publish telemetry/S0 -> {telemetry_topic(config)}")
     publish_mqtt(
         config,
         telemetry_topic(config),
@@ -166,7 +166,7 @@ def run_smoke(config: SmokeConfig) -> None:
     )
 
     print(f"POST /demo/devices/{{device_id}}/commands -> {command_url(config)}")
-    command_response = request_json("POST", command_url(config), {"channel": config.command_channel, "value": True})
+    command_response = request_json("POST", command_url(config), {"signal_id": config.command_channel, "value": True})
     print(f"command: {command_response}")
 
     print(f"simulate board ACK -> {ack_topic(config)}")

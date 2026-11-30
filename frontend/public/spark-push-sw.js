@@ -1,7 +1,7 @@
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "Hesh IoT Alert",
-    body: "A Hesh IoT notification was received.",
+    title: "HeshIoT Alert",
+    body: "A HeshIoT notification was received.",
     created_at: new Date().toISOString()
   };
 
@@ -14,8 +14,8 @@ self.addEventListener("push", (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title || "Hesh IoT Alert", {
-      body: payload.body || "A Hesh IoT notification was received.",
+    self.registration.showNotification(payload.title || "HeshIoT Alert", {
+      body: payload.body || "A HeshIoT notification was received.",
       data: {
         notificationId: payload.id,
         createdAt: payload.created_at,

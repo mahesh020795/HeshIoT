@@ -1,16 +1,16 @@
-# Hesh IoT product and engineering handoff
+# HeshIoT product and engineering handoff
 
-This document is the working map for Hesh IoT. Keep it updated whenever a page, backend route, device protocol, workflow, or deployment assumption changes. It is written for a future developer or AI agent that needs to continue the project without rereading the full chat history.
+This document is the working map for HeshIoT. Keep it updated whenever a page, backend route, device protocol, workflow, or deployment assumption changes. It is written for a future developer or AI agent that needs to continue the project without rereading the full chat history.
 
 ## Product name and compatibility boundary
 
-**Hesh IoT** is the product name shown to customers. **`SparkIoT`** is retained as the device-library and API compatibility name so deployed boards and integrations do not break. Keep the Arduino header/class `SparkIoT`, MQTT namespace `spark/v1`, `SPARK_*` firmware constants, API routes, environment keys, database identifiers, repository paths, and firmware example filenames unchanged unless a separately planned compatibility migration replaces them.
+**HeshIoT** is the product name shown to customers. **`SparkIoT`** is retained as the device-library and API compatibility name so deployed boards and integrations do not break. Keep the Arduino header/class `SparkIoT`, MQTT namespace `spark/v1`, `SPARK_*` firmware constants, API routes, environment keys, database identifiers, repository paths, and firmware example filenames unchanged unless a separately planned compatibility migration replaces them.
 
 ## Product direction
 
-Hesh IoT is a distinctive Rectronx IoT SaaS for students, makers, educators, operators, and growing businesses. The intended customer flow is:
+HeshIoT is a distinctive Rectronx IoT SaaS for students, makers, educators, operators, and growing businesses. The intended customer flow is:
 
-1. Customer visits Hesh IoT.
+1. Customer visits HeshIoT.
 2. Customer signs up or starts a free/demo trial.
 3. Customer creates or selects a reusable template.
 4. Customer creates a project and applies a template.
@@ -23,10 +23,10 @@ The MVP keeps the architecture simple and cheap: React/Vite frontend, FastAPI mo
 
 ## Account tiers
 
-Hesh IoT now uses this official SaaS plan ladder in both frontend copy and backend usage metadata:
+HeshIoT now uses this official SaaS plan ladder in both frontend copy and backend usage metadata:
 
-- Free: RM0/month. 1 user, 1 project, 1 device, 40,000 messages/month, 7-day data retention, no automation, core widgets, Hesh IoT branding and community support.
-- Plus: RM25/month. 1 user, 3 projects, 3 devices, 1,000,000 messages/month, 30-day data retention, 5 automations, core + smart widgets, Hesh IoT branding and standard support.
+- Free: RM0/month. 1 user, 1 project, 1 device, 40,000 messages/month, 7-day data retention, no automation, core widgets, HeshIoT branding and community support.
+- Plus: RM25/month. 1 user, 3 projects, 3 devices, 1,000,000 messages/month, 30-day data retention, 5 automations, core + smart widgets, HeshIoT branding and standard support.
 - Pro: RM49/month. 1 user, 10 projects, 10 devices, 10,000,000 messages/month, 90-day data retention, 20 automations, core + smart + advanced widgets, full API access and priority support.
 - Max: RM99/month. 10 users, 30 projects, 30 devices, 50,000,000 messages/month, 365-day data retention, 100 automations, team collaboration, fleet/OTA features and priority support.
 - Enterprise: contact sales. Custom limits, all widgets, white-label platform, custom domain, organization management, advanced security, optional dedicated infrastructure, SLA and custom integrations.
@@ -37,7 +37,7 @@ For MVP testing, signup currently creates a Pro account by default. Billing can 
 
 ### Template
 
-A reusable product model. It defines board type, virtual pins/datastreams, default dashboard widgets, alert rules, and Arduino protocol shape. Templates should not carry live/active state because they are not real deployed jobs. A template can be reused across projects later.
+A reusable product model. It defines board type, Signals, default dashboard widgets, alert rules, and Arduino protocol shape. Templates should not carry live/active state because they are not real deployed jobs. A template can be reused across projects later.
 
 ### Project
 
@@ -49,9 +49,9 @@ A physical board credential and MQTT namespace. One project can support more tha
 
 When a device is provisioned for a project that was created from a template, any dashboard widgets in that project template with an empty `deviceId` are automatically bound to the newly created device. In account mode this updated template/dashboard is saved back through the template API, so the generated dashboard is immediately ready for telemetry and command widgets.
 
-### Datastream / virtual pin
+### Signal
 
-The Blynk-style contract between dashboard widgets and firmware. Examples: `V0` temperature float, `V3` pump boolean, `V7` GPS, `V10` camera URL, `V11` time input, `V12` schedule input.
+The Blynk-style contract between dashboard widgets and firmware. Examples: `S0` temperature float, `S3` pump boolean, `S7` GPS, `S10` camera URL, `S11` time input, `S12` schedule input.
 
 ## Frontend pages
 
@@ -122,7 +122,7 @@ Purpose:
 Important behavior:
 
 - Template creation button must work in demo and account modes.
-- Add virtual pin must work.
+- Adding a Signal must work.
 - Add widget must work.
 - Widget Library is grouped into Input widgets and Output widgets. Output widgets currently include Tank Level, Flood Level, and Threshold Monitor. Labels must stay customer-facing, not raw internal values like `tank_level`.
 - Add notification rule must work.
@@ -171,11 +171,11 @@ Important behavior:
 
 The seeded Smart Irrigation dashboard includes level widgets so customers can immediately understand migration use cases beyond basic gauges:
 
-- `V11` / `Water Tank Level`: integer `%`, rendered by `tank_level`, capacity `1000 L`, warning at `25%`, danger at `10%`.
-- `V13` / `Flood Level`: float `m`, rendered by `flood_level`, warning at `1.5 m`, danger at `2 m`, location `Riverside Pump Station`.
-- `V14` / `Threshold Monitor`: float `%`, rendered by `threshold_monitor`, warning at `70%`, danger at `90%`.
+- `S11` / `Water Tank Level`: integer `%`, rendered by `tank_level`, capacity `1000 L`, warning at `25%`, danger at `10%`.
+- `S13` / `Flood Level`: float `m`, rendered by `flood_level`, warning at `1.5 m`, danger at `2 m`, location `Riverside Pump Station`.
+- `S14` / `Threshold Monitor`: float `%`, rendered by `threshold_monitor`, warning at `70%`, danger at `90%`.
 
-Firmware can publish the normal Hesh IoT `SparkIoT` compatibility envelope to these pins:
+Firmware can publish the normal HeshIoT `SparkIoT` compatibility envelope to these pins:
 
 ```json
 {"token":"DEVICE_TOKEN","value":72,"unit":"%"}
@@ -309,19 +309,19 @@ Public interface examples:
 - REST base path: `/api/v1`.
 - Health: `/health/live`, `/health/ready`.
 - Realtime WebSocket: `/api/v1/realtime/ws`.
-- MQTT telemetry: `spark/v1/{tenant_id}/{device_id}/telemetry/{channel}`.
-- MQTT command: `spark/v1/{tenant_id}/{device_id}/command/{channel}`.
+- MQTT telemetry: `spark/v1/{tenant_id}/{device_id}/telemetry/{signal_id}`.
+- MQTT command: `spark/v1/{tenant_id}/{device_id}/command/{signal_id}`.
 
 ## Arduino examples and library direction
 
-Arduino examples live under `examples/arduino/`. The retained device library is the Hesh IoT `SparkIoT` Arduino Library v1 for ESP32, ESP8266, and common Arduino-compatible boards.
+Arduino examples live under `examples/arduino/`. The retained device library is the HeshIoT `SparkIoT` Arduino Library v1 for ESP32, ESP8266, and common Arduino-compatible boards.
 
 Core firmware flow:
 
 1. Configure WiFi.
 2. Configure broker host/port.
 3. Configure tenant ID, device ID, device token.
-4. Bind virtual pins to callbacks.
+4. Bind command Signals to callbacks.
 5. Publish telemetry with `virtualWrite`.
 6. Publish GPS/camera/serial where supported.
 7. Receive command messages for switch/push/timer/schedule widgets.

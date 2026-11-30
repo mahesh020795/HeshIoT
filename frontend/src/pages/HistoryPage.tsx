@@ -27,8 +27,8 @@ export function HistoryPage({ devices, initialLatest, accountMode = false }: { d
     [initialLatest, selectedDevice?.id]
   );
   const rows = historyByDevice[selectedDevice?.id ?? ""] ?? fallbackRows;
-  const channels = Array.from(new Set([...fallbackRows, ...rows].map((reading) => reading.channel))).sort();
-  const filteredRows = selectedChannel === "all" ? rows : rows.filter((reading) => reading.channel === selectedChannel);
+  const channels = Array.from(new Set([...fallbackRows, ...rows].map((reading) => reading.signal_id))).sort();
+  const filteredRows = selectedChannel === "all" ? rows : rows.filter((reading) => reading.signal_id === selectedChannel);
   const historyChannel = selectedChannel === "all" ? undefined : selectedChannel;
 
   async function exportCsv(deviceOverride = selectedDevice, channelOverride = selectedChannel) {
@@ -37,7 +37,7 @@ export function HistoryPage({ devices, initialLatest, accountMode = false }: { d
     const sourceRows = channelOverride === selectedChannel && deviceOverride.id === selectedDevice?.id
       ? filteredRows
       : (historyByDevice[deviceOverride.id] ?? Object.values(initialLatest).filter((reading) => reading.device_id === deviceOverride.id));
-    const localRows = channelOverride === "all" ? sourceRows : sourceRows.filter((reading) => reading.channel === channelOverride);
+    const localRows = channelOverride === "all" ? sourceRows : sourceRows.filter((reading) => reading.signal_id === channelOverride);
     if (!accountMode) {
       downloadBlob(new Blob([buildCsv(localRows)], { type: "text/csv;charset=utf-8" }), csvFileName(deviceOverride.id, channelOverride));
       setExportStatus("Downloaded visible table data.");
@@ -84,14 +84,13 @@ export function HistoryPage({ devices, initialLatest, accountMode = false }: { d
     <section className="panel data-history-panel" data-testid="data-history-page">
       <div className="history-hero">
         <div>
-          <span className="section-kicker">Data vault</span>
-          <h2>30-day data history</h2>
-          <p>Telemetry, GPS trails and chart data are retained for the Pro plan window and can be exported for reports or board debugging.</p>
+          <h2>Recorded readings</h2>
+          <p>Filter by device or signal, then export the readings you need.</p>
         </div>
         <div className="history-status-card">
           <History size={18} />
           <strong>{filteredRows.length}</strong>
-          <span>readings ready</span>
+          <span>shown</span>
         </div>
       </div>
 
@@ -106,15 +105,15 @@ export function HistoryPage({ devices, initialLatest, accountMode = false }: { d
           />
         </label>
         <label>
-          Datastream
+          Signal
           <SparkSelect
-            ariaLabel="History datastream"
+            ariaLabel="History signal"
             value={selectedChannel}
             onChange={setSelectedChannel}
-            options={[{ value: "all", label: "All channels" }, ...channels.map((channel) => ({ value: channel, label: channel }))]}
+            options={[{ value: "all", label: "All signals" }, ...channels.map((signal_id) => ({ value: signal_id, label: signal_id }))]}
           />
         </label>
-        <button className="action-button primary" type="button" onClick={() => void exportCsv()}><Download size={16} />Export CSV</button>
+        <button className="action-button primary" type="button" disabled={!selectedDevice} onClick={() => void exportCsv()}><Download size={16} />Export CSV</button>
       </div>
       {exportStatus && <p className="history-export-status" role="status">{exportStatus}</p>}
 
@@ -127,20 +126,20 @@ export function HistoryPage({ devices, initialLatest, accountMode = false }: { d
 
       <div className="history-table-wrap">
         <table>
-          <thead><tr><th>Time</th><th>Device</th><th>Channel</th><th>Value</th><th>Unit</th></tr></thead>
+          <thead><tr><th>Time</th><th>Device</th><th>Signal</th><th>Value</th><th>Unit</th></tr></thead>
           <tbody>
-            {filteredRows.map((reading) => <tr key={reading.id}><td>{formatTime(reading.observed_at)}</td><td>{selectedDevice?.name}</td><td>{reading.channel}</td><td>{formatValue(reading.value)}</td><td>{reading.unit ?? "--"}</td></tr>)}
+            {filteredRows.map((reading) => <tr key={reading.id}><td>{formatTime(reading.observed_at)}</td><td>{selectedDevice?.name}</td><td>{reading.signal_id}</td><td>{formatValue(reading.value)}</td><td>{reading.unit ?? "--"}</td></tr>)}
             {!filteredRows.length && <tr><td colSpan={5}><RefreshCw size={16} /> No history yet. Publish MQTT telemetry from your board, then refresh this page.</td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="history-footnote">Status: {status === "live" ? "backend history loaded" : status === "fallback" ? "showing local demo latest while API is offline" : "loading history"}</p>
+      <p className="history-footnote" role="status">{!selectedDevice ? "Connect a device to view its readings." : status === "loading" ? "Loading history…" : status === "fallback" ? "History couldn’t load. Showing the latest available readings." : accountMode ? "History loaded." : "Sample workspace readings."}</p>
     </section>
   );
 }
 
-function csvFileName(deviceId: string, channel: string) {
-  return `spark-iot-${deviceId}-${channel}-history.csv`;
+function csvFileName(deviceId: string, signal_id: string) {
+  return `spark-iot-${deviceId}-${signal_id}-history.csv`;
 }
 
 function downloadBlob(blob: Blob, fileName: string) {
@@ -160,13 +159,13 @@ function downloadUrl(url: string, fileName: string) {
 }
 
 function buildCsv(rows: Telemetry[]) {
-  const header = ["observed_at", "device_id", "channel", "value", "unit"];
+  const header = ["observed_at", "device_id", "signal_id", "value", "unit"];
   return [
     header.join(","),
     ...rows.map((reading) => [
       reading.observed_at,
       reading.device_id,
-      reading.channel,
+      reading.signal_id,
       formatCsvValue(reading.value),
       reading.unit ?? ""
     ].map(escapeCsvCell).join(","))

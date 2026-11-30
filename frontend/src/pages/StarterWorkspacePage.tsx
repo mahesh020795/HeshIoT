@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, Code2, Cpu, LayoutDashboard, PlayCircle, Rocket, Wifi } from "lucide-react";
 import { HeshBrand } from "../components/HeshBrand";
 import type { UserProfile } from "../lib/types";
+import { findPlan } from "../lib/planCatalog";
 
 const steps = [
   { icon: Rocket, title: "Create project", detail: "Name the use case and select a reusable template." },
@@ -22,6 +23,7 @@ export function StarterWorkspacePage({
   onOpenSetupFlow: () => void;
 }) {
   const firstName = user?.full_name?.split(" ")[0] || "there";
+  const plan = findPlan(user?.plan_code ?? "free");
 
   return (
     <main className="starter-workspace" data-ui-mode="brand">
@@ -31,14 +33,12 @@ export function StarterWorkspacePage({
       </header>
       <section className="starter-hero">
         <div className="starter-hero-copy">
-          <span className="section-kicker">Pro workspace</span>
+          <span className="section-kicker">{plan.name} workspace</span>
           <h1>Welcome, {firstName}</h1>
-          <p>Your Hesh IoT Pro workspace is ready. Create a project to connect your first board and generate a live dashboard.</p>
-          <div className="starter-plan-strip" aria-label="Pro plan limits">
-            <span><CheckCircle2 size={16} /> Pro plan</span>
-            <span>10 projects</span>
-            <span>10 devices</span>
-            <span>90-day history</span>
+          <p>Your HeshIoT {plan.name} workspace is ready. Create a project to connect your first board and generate a live dashboard.</p>
+          <div className="starter-plan-strip" aria-label={`${plan.name} plan limits`}>
+            <span><CheckCircle2 size={16} /> {plan.name} plan</span>
+            {plan.usageHighlights.map((detail) => <span key={detail}>{detail}</span>)}
           </div>
           <div className="starter-actions">
             <button className="primary" type="button" onClick={onCreateProject}><Rocket size={17} /> Create first project</button>
@@ -49,7 +49,7 @@ export function StarterWorkspacePage({
           <div className="starter-empty-icon"><LayoutDashboard size={24} /></div>
           <div>
             <h2>No live dashboard yet</h2>
-            <p>Create your first project to generate datastreams, widgets and Arduino-ready device code.</p>
+            <p>Create your first project to generate signals, widgets and Arduino-ready device code.</p>
           </div>
         </aside>
       </section>

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, templateSaveErrorMessage } from "./App";
 import { api, realtimeUrl } from "./lib/api";
 import { copyText } from "./lib/clipboard";
+import { DASHBOARD_GRID_BEHAVIOR } from "./pages/TemplateStudioPage";
 
 const readCss = (fileName: string) =>
   readFileSync(resolve(__dirname, `styles/${fileName}`), "utf8").replace(/\r\n/g, "\n");
@@ -18,6 +19,7 @@ vi.mock("leaflet", () => ({
   default: {
     map: () => ({ setView: vi.fn().mockReturnThis(), remove: vi.fn() }),
     tileLayer: () => ({ addTo: vi.fn() }),
+    icon: () => ({}),
     marker: () => ({ addTo: vi.fn() })
   }
 }));
@@ -28,6 +30,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
   window.history.pushState({}, "", "/");
+});
+
+describe("dashboard widget placement", () => {
+  it("opens the current dashboard directly in the layout editor", async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit layout" }));
+    expect(await screen.findByTestId("dashboard-builder-workbench")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View dashboard" }));
+    expect(await screen.findByRole("button", { name: "Edit layout" })).toBeInTheDocument();
+  });
+
+  it("does not push existing widgets when a card is dragged across the canvas", () => {
+    expect(DASHBOARD_GRID_BEHAVIOR).toEqual({ compactType: null, preventCollision: false, allowOverlap: true });
+  });
+});
+
+it("shows a workspace-wide heading without a project picker in Settings", async () => {
+  render(<App />);
+  const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+  fireEvent.click(within(navigation).getByRole("button", { name: "Settings" }));
+  expect(within(screen.getByRole("main")).getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Project selector")).not.toBeInTheDocument();
 });
 
 function stubCsvDownload() {
@@ -122,7 +147,7 @@ describe("App", () => {
     expect(screen.getByRole("main")).toHaveAttribute("data-ui-mode", "brand");
     expect(screen.getByText("Make IoT simple.")).toBeInTheDocument();
     expect(screen.getByRole("main").querySelectorAll("button.primary")).toHaveLength(1);
-    expect(screen.getByText(/Your Hesh IoT Pro workspace is ready/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your HeshIoT Plus workspace is ready/i)).toBeInTheDocument();
     expect(screen.getByText(/No live dashboard yet/i)).toBeInTheDocument();
     expect(screen.getByText(/Create project/i)).toBeInTheDocument();
     expect(screen.getByText(/Provision device/i)).toBeInTheDocument();
@@ -132,13 +157,13 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Create first project/i }));
     expect(await screen.findByTestId("launch-wizard-panel")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Hesh IoT Launch Wizard" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "HeshIoT Launch Wizard" })).toBeInTheDocument();
     expect(screen.queryByText("Setup lives here now")).not.toBeInTheDocument();
     expect(screen.queryByText(/Blynk/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Select option")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Project selector")).not.toBeInTheDocument();
     const wizardSteps = screen.getAllByTestId("launch-wizard-step").map((step) => within(step).getByRole("heading").textContent);
-    expect(wizardSteps.slice(0, 4)).toEqual(["Choose template", "Create project", "Add datastreams", "Add device"]);
+    expect(wizardSteps.slice(0, 4)).toEqual(["Choose template", "Create project", "Add signals", "Add device"]);
   });
 
   it("keeps a zero-template account on a guided creation path when opening Template Studio", async () => {
@@ -171,10 +196,10 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: /Create your first workspace/i })).toBeInTheDocument();
     const continueAction = screen.getByRole("button", { name: /Back to launch wizard/i });
     expect(continueAction).toBeEnabled();
-    expect(screen.queryByText("Hesh IoT Template Studio")).not.toBeInTheDocument();
+    expect(screen.queryByText("HeshIoT Template Studio")).not.toBeInTheDocument();
 
     fireEvent.click(continueAction);
-    expect(await screen.findByRole("heading", { name: "Hesh IoT Launch Wizard" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "HeshIoT Launch Wizard" })).toBeInTheDocument();
   });
 
   it("uses a neutral dashboard title for authenticated accounts with no projects", async () => {
@@ -204,7 +229,7 @@ describe("App", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "Hesh IoT Dashboard" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "HeshIoT Dashboard" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Smart Irrigation Dashboard" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("dashboard-header-selector")).not.toBeInTheDocument();
   });
@@ -216,16 +241,16 @@ describe("App", () => {
       { id: "project-beta", name: "Beta Plant", description: "Separate project", is_active: true },
     ];
     const devices = [
-      { id: "alpha-online", project_id: "project-alpha", name: "Alpha Pump", board: "ESP32", is_online: true, telemetry_topic: "spark/v1/tenant/alpha-online/telemetry/{channel}", command_topic: "spark/v1/tenant/alpha-online/command/{channel}" },
-      { id: "alpha-offline", project_id: "project-alpha", name: "Alpha Tank", board: "ESP32", is_online: false, telemetry_topic: "spark/v1/tenant/alpha-offline/telemetry/{channel}", command_topic: "spark/v1/tenant/alpha-offline/command/{channel}" },
-      { id: "beta-online", project_id: "project-beta", name: "Beta Meter", board: "ESP8266", is_online: true, telemetry_topic: "spark/v1/tenant/beta-online/telemetry/{channel}", command_topic: "spark/v1/tenant/beta-online/command/{channel}" },
+      { id: "alpha-online", project_id: "project-alpha", name: "Alpha Pump", board: "ESP32", is_online: true, telemetry_topic: "spark/v1/tenant/alpha-online/telemetry/{signal_id}", command_topic: "spark/v1/tenant/alpha-online/command/{signal_id}" },
+      { id: "alpha-offline", project_id: "project-alpha", name: "Alpha Tank", board: "ESP32", is_online: false, telemetry_topic: "spark/v1/tenant/alpha-offline/telemetry/{signal_id}", command_topic: "spark/v1/tenant/alpha-offline/command/{signal_id}" },
+      { id: "beta-online", project_id: "project-beta", name: "Beta Meter", board: "ESP8266", is_online: true, telemetry_topic: "spark/v1/tenant/beta-online/telemetry/{signal_id}", command_topic: "spark/v1/tenant/beta-online/command/{signal_id}" },
     ];
     const alphaDashboard = {
       id: "dashboard-alpha",
       project_id: "project-alpha",
       name: "Alpha Dashboard",
       revision: 1,
-      widgets: [{ id: "alpha-value", type: "value", title: "Tank level", x: 0, y: 0, w: 3, h: 2, deviceId: "alpha-online", channel: "V0" }],
+      widgets: [{ id: "alpha-value", type: "value", title: "Tank level", x: 0, y: 0, w: 3, h: 2, deviceId: "alpha-online", signal_id: "S0" }],
     };
     vi.spyOn(api, "me").mockResolvedValue({ full_name: "Acme Owner", email: "owner@acme.test", tenant_id: "tenant-1", plan_code: "pro", email_verified: true, onboarding_step: "dashboard" });
     vi.spyOn(api, "usage").mockResolvedValue(plusUsage({ projects: 2, devices: 3 }));
@@ -246,6 +271,9 @@ describe("App", () => {
     expect(connectionStatus).toHaveTextContent("Partially connected");
     expect(connectionStatus).toHaveTextContent("1 of 2 devices online");
     expect(connectionStatus).not.toHaveTextContent("Beta Meter");
+    const header = screen.getByTestId("cockpit-header");
+    expect(header).toContainElement(connectionStatus);
+    expect(await within(header).findByText("No data received")).toBeInTheDocument();
   });
 
   it("scopes account demo preview to demo devices and restores the selected account project", async () => {
@@ -258,14 +286,14 @@ describe("App", () => {
       board: "ESP32" as const,
       description: "Real workspace template",
       revision: 1,
-      datastreams: [{ id: "account-temperature", name: "Temperature", pin: "V0" as const, dataType: "float" as const, unit: "C", min: 0, max: 100, color: "#2563eb" }],
+      signals: [{ id: "account-temperature", name: "Temperature", signal_id: "S0" as const, dataType: "float" as const, unit: "C", min: 0, max: 100, color: "#2563eb" }],
       notifications: [],
-      dashboard: { ...emptyDashboard, widgets: [{ id: "account-value", type: "value", title: "Temperature", x: 0, y: 0, w: 3, h: 2, deviceId: "account-device", channel: "V0", datastreamId: "account-temperature" }] }
+      dashboard: { ...emptyDashboard, widgets: [{ id: "account-value", type: "value", title: "Temperature", x: 0, y: 0, w: 3, h: 2, deviceId: "account-device", signal_id: "S0", signalRecordId: "account-temperature" }] }
     };
     vi.spyOn(api, "me").mockResolvedValue({ full_name: "Acme Owner", email: "owner@acme.test", tenant_id: "tenant-1", plan_code: "pro", email_verified: true, onboarding_step: "dashboard" });
     vi.spyOn(api, "usage").mockResolvedValue(plusUsage({ projects: 1, devices: 1 }));
     vi.spyOn(api, "projects").mockResolvedValue([accountProject]);
-    vi.spyOn(api, "devices").mockResolvedValue([{ id: "account-device", project_id: accountProject.id, name: "Customer ESP32", board: "ESP32", is_online: false, telemetry_topic: "spark/v1/tenant-1/account-device/telemetry/{channel}", command_topic: "spark/v1/tenant-1/account-device/command/{channel}" }]);
+    vi.spyOn(api, "devices").mockResolvedValue([{ id: "account-device", project_id: accountProject.id, name: "Customer ESP32", board: "ESP32", is_online: false, telemetry_topic: "spark/v1/tenant-1/account-device/telemetry/{signal_id}", command_topic: "spark/v1/tenant-1/account-device/command/{signal_id}" }]);
     vi.spyOn(api, "templates").mockResolvedValue([accountTemplate]);
     vi.spyOn(api, "notifications").mockResolvedValue([]);
     vi.spyOn(api, "schedules").mockResolvedValue([]);
@@ -286,7 +314,7 @@ describe("App", () => {
     fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("button", { name: "Templates" }));
     const smartHomeTemplate = await screen.findByRole("article", { name: /Smart Home template/i });
     fireEvent.click(within(smartHomeTemplate).getByRole("button", { name: /Edit template/i }));
-    expect(await screen.findByText("Hesh IoT Template Studio")).toBeInTheDocument();
+    expect(await screen.findByText("HeshIoT Template Studio")).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("status", { name: "Demo dashboard status" })).getByRole("button", { name: "Back to workspace" }));
     fireEvent.click(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("button", { name: "Dashboard" }));
     expect(await screen.findByRole("heading", { name: "Customer Greenhouse Dashboard" })).toBeInTheDocument();
@@ -368,13 +396,13 @@ describe("App", () => {
       board: "ESP8266" as const,
       description: "Smart Irrigation template for Aquaponics Lab",
       revision: 1,
-      datastreams: [
-        { id: "ds-project-aquaponics-0", name: "Temperature", pin: "V0" as const, dataType: "float" as const, unit: "C", min: 0, max: 100, color: "#2563eb" }
+      signals: [
+        { id: "ds-project-aquaponics-0", name: "Temperature", signal_id: "S0" as const, dataType: "float" as const, unit: "C", min: 0, max: 100, color: "#2563eb" }
       ],
       notifications: [],
       dashboard: {
         ...createdDashboard,
-        widgets: [{ id: "w-project-aquaponics-0", type: "gauge", title: "Temperature", x: 0, y: 0, w: 3, h: 2, deviceId: "", channel: "V0", datastreamId: "ds-project-aquaponics-0" }]
+        widgets: [{ id: "w-project-aquaponics-0", type: "gauge", title: "Temperature", x: 0, y: 0, w: 3, h: 2, deviceId: "", signal_id: "S0", signalRecordId: "ds-project-aquaponics-0" }]
       }
     };
     const createdDevice = {
@@ -384,8 +412,8 @@ describe("App", () => {
       board: "ESP8266",
       is_online: false,
       token: "spk_dev_aquaponics_once_1234",
-      telemetry_topic: "spark/v1/account-tenant/device-aquaponics/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/device-aquaponics/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/device-aquaponics/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/device-aquaponics/command/{signal_id}"
     };
     vi.spyOn(api, "me").mockResolvedValue({
       full_name: "Acme Owner",
@@ -404,8 +432,9 @@ describe("App", () => {
     vi.spyOn(api, "onboarding").mockResolvedValue({ current_step: "starter_workspace", completed_steps: ["verify_email"], demo_viewed: false, first_project_id: null });
     vi.spyOn(api, "createProject").mockResolvedValue(createdProject);
     vi.spyOn(api, "dashboard").mockResolvedValue(createdDashboard);
-    vi.spyOn(api, "createTemplate").mockResolvedValue(createdTemplate);
+    vi.spyOn(api, "createTemplate").mockImplementation(async (draft) => ({ ...createdTemplate, dashboard: draft.dashboard }));
     vi.spyOn(api, "createDevice").mockResolvedValue(createdDevice);
+    const latestSpy = vi.spyOn(api, "latest").mockResolvedValue([]);
     const update = vi.spyOn(api, "updateOnboarding").mockResolvedValue({
       current_step: "project",
       completed_steps: ["verify_email", "starter_workspace", "project"],
@@ -420,6 +449,30 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Quick start board"), { target: { value: "ESP8266" } });
     fireEvent.change(screen.getByLabelText("Quick start device name"), { target: { value: "NodeMCU Tank Controller" } });
     fireEvent.click(screen.getByRole("button", { name: /Build workspace/i }));
+
+    await screen.findByTestId("firmware-export-panel");
+    expect(api.createTemplate).toHaveBeenCalledWith(expect.objectContaining({
+      dashboard: expect.objectContaining({
+        widgets: expect.arrayContaining([expect.objectContaining({ deviceId: createdDevice.id })])
+      })
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Verify first reading" }));
+    expect(await screen.findByRole("heading", { name: "Verify your first reading" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open live dashboard" })).not.toBeInTheDocument();
+    latestSpy.mockResolvedValue([{
+      id: "different-pin", device_id: createdDevice.id, signal_id: "S9", value: 91, origin: "device",
+      observed_at: new Date().toISOString(), server_at: new Date().toISOString()
+    }]);
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await screen.findByText("91");
+    expect(screen.queryByRole("button", { name: "Open live dashboard" })).not.toBeInTheDocument();
+    latestSpy.mockResolvedValue([{
+      id: "first-reading", device_id: createdDevice.id, signal_id: "S0", value: 23, origin: "device",
+      observed_at: new Date().toISOString(), server_at: new Date().toISOString()
+    }]);
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open live dashboard" }));
+    expect(await screen.findByRole("heading", { name: "Aquaponics Lab Dashboard" })).toBeInTheDocument();
 
     await vi.waitFor(() => expect(update).toHaveBeenCalledWith({
       current_step: "project",
@@ -504,11 +557,10 @@ describe("App", () => {
     expect(navigation).toHaveTextContent("Settings");
     expect(navigation).toHaveTextContent("Dashboard");
     expect(navigation).not.toHaveTextContent("Overview");
-    expect(navigation.textContent?.indexOf("Templates")).toBeLessThan(navigation.textContent?.indexOf("Projects") ?? 999);
     expect(navigation.textContent?.indexOf("Projects")).toBeLessThan(navigation.textContent?.indexOf("Devices") ?? 999);
     expect(within(navigation).getByRole("button", { name: "Dashboard" })).toBeInTheDocument();
     const navButtons = within(navigation).getAllByRole("button").map((button) => button.textContent?.trim());
-    expect(navButtons.slice(0, 4)).toEqual(["Dashboard", "Templates", "Projects", "Devices"]);
+    expect(navButtons.slice(0, 4)).toEqual(["Dashboard", "Projects", "Templates", "Devices"]);
     expect(within(navigation).queryByRole("button", { name: "Overview" })).not.toBeInTheDocument();
     expect(screen.queryByText("Sign in")).not.toBeInTheDocument();
     expect(screen.queryByText("Launch checklist")).not.toBeInTheDocument();
@@ -622,7 +674,7 @@ describe("App", () => {
     expect(screen.queryByText("Virtual IoT Simulator Connected")).not.toBeInTheDocument();
     expect(screen.queryByTestId("setup-summary-card")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Open setup flow/i })).not.toBeInTheDocument();
-    expect(screen.queryByText("Hesh IoT Launch Wizard")).not.toBeInTheDocument();
+    expect(screen.queryByText("HeshIoT Launch Wizard")).not.toBeInTheDocument();
     expect(screen.queryByText("Create project")).not.toBeInTheDocument();
     expect(screen.queryByText("Customer setup flow")).not.toBeInTheDocument();
     expect(screen.queryByText("Launch checklist")).not.toBeInTheDocument();
@@ -686,7 +738,7 @@ describe("App", () => {
     expect(screen.getByTestId("dashboard-header-grid")).toHaveClass("dashboard-header-grid", "spark-page-header-grid");
     expect(screen.getByTestId("dashboard-header-primary")).toHaveClass("spark-page-header-primary");
     expect(screen.getByTestId("dashboard-header-selector")).toHaveClass("spark-page-header-selector");
-    expect(screen.getByLabelText("Hesh IoT")).toHaveClass("hesh-brand");
+    expect(screen.getByLabelText("HeshIoT")).toHaveClass("hesh-brand");
     expect(screen.getByText("Make IoT simple.")).toBeInTheDocument();
     expect(screen.queryByText("Rectronx Cloud")).not.toBeInTheDocument();
     expect(screen.queryByText("Responsive readiness")).not.toBeInTheDocument();
@@ -704,6 +756,18 @@ describe("App", () => {
     expect(screen.queryByText("Water, pressure, flow models synced with scheduler output")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Edit labels/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Publish Changes/i })).not.toBeInTheDocument();
+  });
+
+  it("labels simulated dashboard data and opens the board test from header details", async () => {
+    render(<App />);
+    const header = await screen.findByTestId("cockpit-header");
+
+    expect(within(header).getByText("Simulated data")).toBeInTheDocument();
+    expect(within(header).getByRole("status", { name: "Device connection" })).toHaveTextContent("ESP32 Irrigation Node is online");
+    fireEvent.click(within(header).getByText("Details", { exact: true }));
+    fireEvent.click(within(header).getByRole("button", { name: "Board Test" }));
+
+    expect(await screen.findByRole("heading", { name: "Board Test", level: 1 })).toBeInTheDocument();
   });
 
   it("presents authentication as a branded path with one obvious primary action", async () => {
@@ -750,8 +814,7 @@ describe("App", () => {
     expect(css).toContain("@container spark-page-header (max-width: 58rem)");
     expect(css).toContain("@container spark-metric-row (max-width: 25rem)");
     expect(css).toContain("@container spark-project-card (max-width: 20rem)");
-    expect(css).toContain(".spark-ui .device-binding-panel.bound");
-    expect(css).toContain("background: #f8fbff");
+    expect(css).toMatch(/\.spark-ui \.device-binding-panel\.bound\s*\{[^}]*background:\s*#ffffff\s*;/);
     expect(css).toContain(".spark-ui .entity-card-actions button.entity-edit-button");
     expect(css).toContain("background: var(--hesh-orange)");
     expect(css).toContain(".spark-ui .spark-widget-card.cockpit-media-widget .media-frame");
@@ -759,7 +822,7 @@ describe("App", () => {
     expect(css).toContain("appearance: none");
     expect(css).toContain("select.spark-native-select");
     expect(css).toContain(".spark-ui select:not([multiple])");
-    expect(css).toContain("linear-gradient(45deg, transparent 50%, var(--hesh-cobalt) 50%)");
+    expect(css).toContain("linear-gradient(45deg, transparent 50%, var(--spark-control-focus) 50%)");
   });
 
   it("builds same-origin websocket URLs when the production API base is relative", () => {
@@ -783,7 +846,7 @@ describe("App", () => {
     expect(within(solenoidCard as HTMLElement).getByText("CLOSED (BLOCKED)")).toBeInTheDocument();
   });
 
-  it("renders the Gemini-style irrigation cockpit widget set", async () => {
+  it("renders irrigation widgets without claiming unsupported controls", async () => {
     render(<App />);
 
     expect(await screen.findByText("Line Pressure")).toBeInTheDocument();
@@ -792,13 +855,13 @@ describe("App", () => {
     expect(screen.getByText("Zone 2 Solenoid")).toBeInTheDocument();
     expect(screen.getByText("S-Power Hub")).toBeInTheDocument();
     expect(screen.getByText("Event Monitor")).toBeInTheDocument();
-    expect(screen.getByText("SPATIAL MAP")).toBeInTheDocument();
-    expect(screen.getByText("VIDEO OUT")).toBeInTheDocument();
-    expect(screen.getByText("PRESSURE OPTIMAL & SYSTEM NOMINAL")).toBeInTheDocument();
+    expect(screen.getByText("Reported device location")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Camera snapshot" })).toBeInTheDocument();
+    expect(screen.queryByText(/override solenoid output|simulated camera horizon|bypasses schedule on rain/i)).not.toBeInTheDocument();
     expect(screen.getByText("[WARN] Soil moisture low at 31%")).toBeInTheDocument();
   });
 
-  it("shows template builder with board, virtual pins, datastreams and notifications", async () => {
+  it("shows template builder with board, signals and notifications", async () => {
     render(<App />);
     fireEvent.click(await screen.findByText("Templates"));
 
@@ -814,7 +877,7 @@ describe("App", () => {
     expect(within(energyTemplateCard).getByRole("button", { name: /Delete template/i })).toBeInTheDocument();
     fireEvent.click(within(energyTemplateCard).getByRole("button", { name: /Edit template/i }));
 
-    expect(screen.getByText("Hesh IoT Template Studio")).toBeInTheDocument();
+    expect(screen.getByText("HeshIoT Template Studio")).toBeInTheDocument();
     expect(screen.getByTestId("template-studio")).toHaveClass("spark-studio");
     expect(screen.getByTestId("template-studio")).toHaveAttribute("data-ui-mode", "operation");
     expect(screen.getByTestId("template-studio-header")).toHaveClass("wizard-header", "studio-system-header");
@@ -825,28 +888,29 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: /Full builder/i })).not.toHaveClass("primary", "studio-progress-action");
     expect(screen.getAllByDisplayValue("Energy Monitor").length).toBeGreaterThan(0);
     expect(screen.getByText("Migrate")).toBeInTheDocument();
-    expect(screen.getByText("Datastreams")).toBeInTheDocument();
+    expect(screen.getByText("Signals")).toBeInTheDocument();
     expect(screen.getAllByText("Dashboard").length).toBeGreaterThan(0);
     expect(screen.getByText("Code")).toBeInTheDocument();
     expect(screen.getByText("Product model studio")).toBeInTheDocument();
     expect(screen.getByText("Template accelerators")).toBeInTheDocument();
     expect(screen.getByDisplayValue("ESP32")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Migrate"));
-    expect(screen.getByText("Blynk import command center")).toBeInTheDocument();
-    expect(screen.getByText("Virtual pin parser")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Datastreams"));
-    expect(screen.getByRole("button", { name: /Add V pin/i })).toHaveClass("studio-edit-action");
-    expect(screen.getByRole("button", { name: /Add V pin/i })).not.toHaveClass("primary", "studio-progress-action");
-    expect(screen.getByText("Virtual pin registry")).toBeInTheDocument();
-    expect(screen.getByText("Firmware-safe channel map")).toBeInTheDocument();
-    expect(screen.getByTestId("datastream-editor")).toHaveClass("studio-system-datastreams");
-    expect(screen.getByDisplayValue("V0")).toBeInTheDocument();
+    expect(screen.getByText("Migration from Blynk")).toBeInTheDocument();
+    expect(screen.getByText("Import Blynk Virtual Pins")).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue(/^S0 Temperature/), { target: { value: "V17 Legacy pressure float PSI 0 100" } });
+    expect(screen.getByText("S17", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText("V17", { exact: true })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Signals"));
+    expect(screen.getByRole("button", { name: /Add signal/i })).toHaveClass("studio-edit-action");
+    expect(screen.getByRole("button", { name: /Add signal/i })).not.toHaveClass("primary", "studio-progress-action");
+    expect(screen.getByText("Signal registry")).toBeInTheDocument();
+    expect(screen.getByText("Firmware-safe signal map")).toBeInTheDocument();
+    expect(screen.getByTestId("datastream-editor")).toHaveClass("studio-system-signals");
+    expect(screen.getByDisplayValue("S0")).toBeInTheDocument();
     expect(screen.getAllByDisplayValue("Voltage").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Dashboard.*Canvas builder/i }));
-    expect(screen.getByText("Dashboard layout lab")).toBeInTheDocument();
-    expect(screen.getByText("Professional widget canvas")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dashboard layout" })).toBeInTheDocument();
     expect(screen.getByTestId("dashboard-builder-workbench")).toHaveClass("studio-system-workbench");
-    expect(screen.getByText("Drag from any blank area. Use the grip if the card has buttons or inputs.")).toBeInTheDocument();
     expect(screen.queryByText("Drag from widget header. Resize from orange edges/corner.")).not.toBeInTheDocument();
     expect(screen.getAllByTitle(/Drag .* widget/i).length).toBeGreaterThan(0);
     expect(screen.getByText("Widget Library")).toBeInTheDocument();
@@ -871,7 +935,7 @@ describe("App", () => {
     expect(screen.getByText("Arduino-ready sketch")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Simulator"));
     expect(screen.getByText("Live payload simulator")).toBeInTheDocument();
-    expect(screen.getByText("GPS and camera cost control")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run demo event" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("Projects"));
     expect(screen.queryByText("Project command center")).not.toBeInTheDocument();
     expect(screen.getByText("Pro account capacity")).toBeInTheDocument();
@@ -899,17 +963,17 @@ describe("App", () => {
     expect(screen.getByText("Project created with the selected template. Next: provision a board.")).toBeInTheDocument();
   });
 
-  it("makes Template Studio Add V pin, Add widget and Add rule buttons create visible items", async () => {
+  it("makes Template Studio Add signal, Add widget and Add rule buttons create visible items", async () => {
     render(<App />);
     fireEvent.click(await screen.findByText("Templates"));
     fireEvent.click(within(screen.getByRole("article", { name: /Energy Monitor template/i })).getByRole("button", { name: /Edit template/i }));
 
-    fireEvent.click(screen.getByText("Datastreams"));
-    expect(screen.queryByDisplayValue("Datastream V3")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Add V pin/i }));
-    const numericDatastreamName = screen.getByDisplayValue("Datastream V3");
+    fireEvent.click(screen.getByText("Signals"));
+    expect(screen.queryByDisplayValue("Signal S3")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Add signal/i }));
+    const numericDatastreamName = screen.getByDisplayValue("Signal S3");
     expect(numericDatastreamName).toBeInTheDocument();
-    expect(screen.getByDisplayValue("V3")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("S3")).toBeInTheDocument();
     expect((numericDatastreamName.closest("article") as HTMLElement).style.getPropertyValue("--stream-color")).toBe("#2563eb");
 
     fireEvent.click(screen.getByRole("button", { name: /Dashboard.*Canvas builder/i }));
@@ -920,7 +984,7 @@ describe("App", () => {
     const gridItem = addedCamera.closest(".react-grid-item") as HTMLElement;
     expect(gridItem?.getAttribute("style") ?? "").not.toMatch(/Infinity|NaN/);
     expect(screen.getByRole("status")).toHaveTextContent(/Camera Snapshot widget added to canvas/i);
-    expect(screen.getByDisplayValue("Camera Snapshot")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Widget title" })).toHaveValue("Camera Snapshot");
     fireEvent.click(screen.getByRole("button", { name: /Add Tank Level widget/i }));
     expect(screen.getByRole("status")).toHaveTextContent(/Tank Level widget added to canvas/i);
     fireEvent.click(screen.getByRole("button", { name: /Add Flood Level widget/i }));
@@ -941,14 +1005,14 @@ describe("App", () => {
       board: "ESP32",
       description: "Legacy widget without saved colour",
       revision: 1,
-      datastreams: [],
+      signals: [],
       notifications: [],
       dashboard: {
         id: "dashboard-without-colour",
         project_id: "project-irrigation",
         name: "Unstyled Numeric Sensor Dashboard",
         revision: 1,
-        widgets: [{ id: "widget-without-colour", type: "value", title: "Legacy reading", x: 0, y: 0, w: 3, h: 2, deviceId: "device-irrigation", channel: "V0" }]
+        widgets: [{ id: "widget-without-colour", type: "value", title: "Legacy reading", x: 0, y: 0, w: 3, h: 2, deviceId: "device-irrigation", signal_id: "S0" }]
       }
     }]);
 
@@ -968,9 +1032,9 @@ describe("App", () => {
     fireEvent.click(within(screen.getByRole("article", { name: /Smart Irrigation template/i })).getByRole("button", { name: /Edit template/i }));
     fireEvent.click(screen.getAllByText("Notifications")[1]);
 
-    fireEvent.click(screen.getByLabelText("Temperature Alert datastream menu"));
+    fireEvent.click(screen.getByLabelText("Temperature Alert signal menu"));
 
-    expect(screen.getByRole("listbox", { name: "Temperature Alert datastream options" })).toHaveClass("spark-select-menu");
+    expect(screen.getByRole("listbox", { name: "Temperature Alert signal options" })).toHaveClass("spark-select-menu");
 
     const css = readCss("design-system.css");
     expect(css).toContain(".spark-ui .rule-editor {\n  overflow: visible;");
@@ -986,9 +1050,9 @@ describe("App", () => {
       fireEvent.click(await screen.findByText("Templates"));
       fireEvent.click(within(screen.getByRole("article", { name: /Energy Monitor template/i })).getByRole("button", { name: /Edit template/i }));
 
-      fireEvent.click(screen.getByText("Datastreams"));
-      fireEvent.click(screen.getByRole("button", { name: /Add V pin/i }));
-      expect(screen.getByDisplayValue("Datastream V3")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Signals"));
+      fireEvent.click(screen.getByRole("button", { name: /Add signal/i }));
+      expect(screen.getByDisplayValue("Signal S3")).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: /Dashboard.*Canvas builder/i }));
       fireEvent.click(screen.getByRole("button", { name: /Add Camera widget/i }));
@@ -1025,7 +1089,7 @@ describe("App", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/demo/devices/device-irrigation/history.csv")) {
-        return new Response("observed_at,device_id,channel,value,unit\n", { status: 200, headers: { "Content-Type": "text/csv" } });
+        return new Response("observed_at,device_id,signal_id,value,unit\n", { status: 200, headers: { "Content-Type": "text/csv" } });
       }
       return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
     });
@@ -1034,12 +1098,11 @@ describe("App", () => {
     fireEvent.click(await screen.findByText("Data History"));
 
     expect(screen.getByTestId("data-history-page")).toHaveClass("data-history-panel");
-    expect(screen.getByText("30-day data history")).toBeInTheDocument();
-    expect(screen.getByText("readings ready")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recorded readings" })).toBeInTheDocument();
     expect(screen.getByLabelText("Device")).toHaveValue("device-irrigation");
-    expect(screen.getByLabelText("Datastream")).toHaveValue("all");
+    expect(screen.getByLabelText("Signal")).toHaveValue("all");
     expect(screen.getAllByText("ESP32 Irrigation Node").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("V0").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("S0").length).toBeGreaterThan(0);
     expect(screen.getAllByText("29.4").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Export CSV/i }));
     await vi.waitFor(() => expect(click).toHaveBeenCalled());
@@ -1067,7 +1130,7 @@ describe("App", () => {
 
     await vi.waitFor(() => expect(click).toHaveBeenCalled());
     expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/history.csv"), expect.anything());
-    await vi.waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/Downloaded visible table data/i));
+    expect(await screen.findByText(/Downloaded visible table data/i)).toHaveAttribute("role", "status");
   });
 
   it("shows device provisioning with template binding, tokens and starter limit", async () => {
@@ -1081,7 +1144,7 @@ describe("App", () => {
     expect(screen.queryByText("Bind boards to templates and ship firmware-ready credentials")).not.toBeInTheDocument();
     expect(screen.queryByText("Production rule")).not.toBeInTheDocument();
     expect(screen.queryByText(/raw device token only once/i)).not.toBeInTheDocument();
-    expect(screen.getByText("3/10 devices used")).toBeInTheDocument();
+    expect(screen.getByText("3 sample devices")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Provision device/i })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: /Provision device/i }));
     expect(screen.getByTestId("device-create-form")).toBeInTheDocument();
@@ -1138,7 +1201,7 @@ describe("App", () => {
     Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error("blocked on http")) } });
 
-    await expect(copyText("spark/v1/demo-tenant/device-irrigation/telemetry/V0")).resolves.toBe(true);
+    await expect(copyText("spark/v1/demo-tenant/device-irrigation/telemetry/S0")).resolves.toBe(true);
     expect(execCommand).toHaveBeenCalledWith("copy");
 
     render(<App />);
@@ -1162,8 +1225,8 @@ describe("App", () => {
       board: "ESP32",
       is_online: true,
       token: null,
-      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
     };
     const rotatedDevice = { ...accountDevice, token: "spk_dev_rotated_once_1234" };
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1219,8 +1282,8 @@ describe("App", () => {
       board: "ESP32",
       is_online: true,
       token: null,
-      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
     };
     const createdDevice = {
       id: "new-node",
@@ -1229,8 +1292,8 @@ describe("App", () => {
       board: "ESP8266",
       is_online: false,
       token: "spk_dev_new_node_once_5678",
-      telemetry_topic: "spark/v1/account-tenant/new-node/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/new-node/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/new-node/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/new-node/command/{signal_id}"
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -1253,7 +1316,7 @@ describe("App", () => {
     render(<App />);
     fireEvent.click(await screen.findByText("Devices"));
 
-    expect(await screen.findByText("1/10 devices used")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 10 device slots used")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Provision device/i }));
     fireEvent.change(screen.getByLabelText("Device name"), { target: { value: "Greenhouse Node 2" } });
     fireEvent.change(screen.getByLabelText("Board type"), { target: { value: "ESP8266" } });
@@ -1311,9 +1374,9 @@ describe("App", () => {
       board: "ESP32",
       description: "Reusable aquaponics template",
       revision: 1,
-      datastreams: [
-        { id: "source-temp", name: "Water Temperature", pin: "V0", dataType: "float", unit: "C", min: 0, max: 60, color: "#2563eb" },
-        { id: "source-pump", name: "Pump", pin: "V1", dataType: "boolean", unit: "", min: 0, max: 1, color: "#10b981" }
+      signals: [
+        { id: "source-temp", name: "Water Temperature", signal_id: "S0", dataType: "float", unit: "C", min: 0, max: 60, color: "#2563eb" },
+        { id: "source-pump", name: "Pump", signal_id: "S1", dataType: "boolean", unit: "", min: 0, max: 1, color: "#10b981" }
       ],
       notifications: [],
       dashboard: {
@@ -1322,8 +1385,8 @@ describe("App", () => {
         name: "Aquaponics Starter Dashboard",
         revision: 1,
         widgets: [
-          { id: "source-widget-temp", type: "gauge", title: "Water Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "", channel: "V0", datastreamId: "source-temp" },
-          { id: "source-widget-pump", type: "switch", title: "Pump", x: 3, y: 0, w: 3, h: 2, deviceId: "", channel: "V1", datastreamId: "source-pump" }
+          { id: "source-widget-temp", type: "gauge", title: "Water Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "", signal_id: "S0", signalRecordId: "source-temp" },
+          { id: "source-widget-pump", type: "switch", title: "Pump", x: 3, y: 0, w: 3, h: 2, deviceId: "", signal_id: "S1", signalRecordId: "source-pump" }
         ]
       }
     };
@@ -1333,13 +1396,13 @@ describe("App", () => {
       id: "template-created",
       name: "Aquaponics Lab",
       description: "Aquaponics Starter template applied to Aquaponics Lab",
-      datastreams: sourceTemplate.datastreams.map((stream, index) => ({ ...stream, id: index === 0 ? "new-temp" : "new-pump" })),
+      signals: sourceTemplate.signals.map((stream, index) => ({ ...stream, id: index === 0 ? "new-temp" : "new-pump" })),
       dashboard: {
         ...createdDashboard,
         widgets: sourceTemplate.dashboard.widgets.map((widget, index) => ({
           ...widget,
           id: `new-widget-${index}`,
-          datastreamId: index === 0 ? "new-temp" : "new-pump",
+          signalRecordId: index === 0 ? "new-temp" : "new-pump",
           deviceId: ""
         }))
       }
@@ -1351,8 +1414,8 @@ describe("App", () => {
       board: "ESP32",
       is_online: false,
       token: "spk_once_aquaponics",
-      telemetry_topic: "spark/v1/account-tenant/aquaponics-node/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/aquaponics-node/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/aquaponics-node/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/aquaponics-node/command/{signal_id}"
     };
     let boundTemplateBody = "";
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1410,13 +1473,13 @@ describe("App", () => {
       board: "ESP32",
       description: "Smart Irrigation template for Customer Greenhouse",
       revision: 1,
-      datastreams: [
-        { id: "ds-temp", name: "Temperature", pin: "V0", dataType: "float", unit: "C", min: 0, max: 100, color: "#2563eb" }
+      signals: [
+        { id: "ds-temp", name: "Temperature", signal_id: "S0", dataType: "float", unit: "C", min: 0, max: 100, color: "#2563eb" }
       ],
       notifications: [],
       dashboard: {
         ...accountDashboard,
-        widgets: [{ id: "w-temp", type: "gauge", title: "Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "", channel: "V0", datastreamId: "ds-temp" }]
+        widgets: [{ id: "w-temp", type: "gauge", title: "Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "", signal_id: "S0", signalRecordId: "ds-temp" }]
       }
     };
     const savedTemplate = { ...createdTemplate, name: "Greenhouse Controller", revision: 2, dashboard: { ...createdTemplate.dashboard, revision: 2 } };
@@ -1429,7 +1492,7 @@ describe("App", () => {
         expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer account-token");
         const payload = JSON.parse(String(init.body));
         expect(payload.dashboard.project_id).toBe("account-project");
-        expect(payload.datastreams[0].pin).toBe("V0");
+        expect(payload.signals[0].signal_id).toBe("S0");
         return new Response(JSON.stringify(createdTemplate), { status: 201, headers: { "Content-Type": "application/json" } });
       }
       if (url.endsWith("/templates")) return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -1453,7 +1516,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create template/i }));
     fireEvent.click(screen.getByRole("button", { name: /Save template/i }));
 
-    expect(await screen.findByText("Hesh IoT Template Studio")).toBeInTheDocument();
+    expect(await screen.findByText("HeshIoT Template Studio")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "Greenhouse Controller" } });
     fireEvent.click(screen.getByRole("button", { name: /Save/i }));
 
@@ -1476,21 +1539,21 @@ describe("App", () => {
     expect(screen.getByText("Telemetry received")).toBeInTheDocument();
     expect(screen.getByText("Command published")).toBeInTheDocument();
     expect(screen.getAllByText("Board ACK").length).toBeGreaterThan(0);
-    expect(screen.getByText("Latest V-pin readings are landing from the selected board.")).toBeInTheDocument();
+    expect(screen.getByText("Latest signal readings are landing from the selected board.")).toBeInTheDocument();
     expect(screen.getByText("Waiting for switch/button command activity.")).toBeInTheDocument();
     expect(screen.getByTestId("board-quick-test")).toHaveClass("board-quick-test");
     expect(screen.getByText("Send one test command")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Send test command/i })).toBeInTheDocument();
     expect(screen.getByText("Test command topic")).toBeInTheDocument();
-    expect(screen.getAllByText("spark/v1/demo-tenant/device-irrigation/command/V3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("spark/v1/demo-tenant/device-irrigation/command/S3").length).toBeGreaterThan(0);
     expect(screen.getByText("Expected board ACK")).toBeInTheDocument();
-    expect(screen.getByText("spark/v1/demo-tenant/device-irrigation/ack/V3")).toBeInTheDocument();
+    expect(screen.getByText("spark/v1/demo-tenant/device-irrigation/ack/S3")).toBeInTheDocument();
     expect(screen.getByText("Advanced MQTT details")).toBeInTheDocument();
     expect(screen.getByText("device-irrigation")).toBeInTheDocument();
-    expect(screen.getByText("spark/v1/demo-tenant/device-irrigation/telemetry/{channel}")).toBeInTheDocument();
+    expect(screen.getByText("spark/v1/demo-tenant/device-irrigation/telemetry/{signal_id}")).toBeInTheDocument();
     expect(screen.getByText("spk_dev_irrigation_demo_9f3a")).toBeInTheDocument();
     expect(screen.getByText("Command monitor")).toBeInTheDocument();
-    expect(screen.getByText("Shows commands sent by Hesh IoT and ACK packets returned by the board.")).toBeInTheDocument();
+    expect(screen.getByText("Shows commands sent by HeshIoT and ACK packets returned by the board.")).toBeInTheDocument();
   });
 
   it("shows real-board MQTT health, last event proof and copyable quick-test topics", async () => {
@@ -1498,7 +1561,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByText("Board Test"));
 
     expect(screen.getByTestId("board-health-strip")).toHaveClass("board-health-strip");
-    expect(screen.getByText("MQTT connected")).toBeInTheDocument();
+    expect(screen.getByText("MQTT endpoint")).toBeInTheDocument();
     expect(screen.getByText("Last telemetry")).toBeInTheDocument();
     expect(screen.getByText("Last command")).toBeInTheDocument();
     expect(screen.getByText("Last ACK")).toBeInTheDocument();
@@ -1507,7 +1570,7 @@ describe("App", () => {
     expect(screen.getByText("Troubleshooting if no data appears")).toBeInTheDocument();
     expect(screen.getByText(/token must match the selected device/i)).toBeInTheDocument();
     expect(screen.getByText(/topic must use the same tenant and device ID/i)).toBeInTheDocument();
-    expect(screen.getByText(/channel must match the dashboard V pin/i)).toBeInTheDocument();
+    expect(screen.getByText(/the signal ID must match the dashboard binding/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy test command topic" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy test payload" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy expected ACK topic" })).toBeInTheDocument();
@@ -1528,9 +1591,9 @@ describe("App", () => {
     expect(screen.queryByText("Plan window")).not.toBeInTheDocument();
     expect(screen.queryByText("Production guardrails")).not.toBeInTheDocument();
     expect(screen.getByText("Irrigation morning run")).toBeInTheDocument();
-    expect(screen.getAllByText("V3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("S3").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Device")).toHaveValue("device-irrigation");
-    expect(screen.getByLabelText("Virtual pin")).toHaveValue("V3");
+    expect(screen.getByLabelText("Command signal")).toHaveValue("S3");
     expect(screen.getByLabelText("Command value")).toHaveValue("true");
     expect(screen.getByLabelText("Run time")).toHaveValue("06:00");
     expect(screen.getByLabelText("Repeat")).toHaveValue("mon,wed,fri");
@@ -1549,14 +1612,14 @@ describe("App", () => {
       name: "ESP32 Greenhouse Node",
       board: "ESP32",
       is_online: true,
-      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
     };
     const accountSchedule = {
       id: "schedule-greenhouse-fan",
       project_id: "account-project",
       device_id: "account-device",
-      channel: "V4",
+      signal_id: "S4",
       value: true,
       time_of_day: "18:30",
       recurrence: "daily",
@@ -1593,8 +1656,8 @@ describe("App", () => {
       if (url.includes("/schedules") && init?.method === "POST") {
         expect((init.headers as Record<string, string>).Authorization).toBe("Bearer account-token");
         expect(init.body).toContain('"device_id":"account-device"');
-        expect(init.body).toContain('"channel":"V3"');
-        return new Response(JSON.stringify({ ...accountSchedule, id: "schedule-new", channel: "V3", time_of_day: "06:00" }), { status: 200, headers: { "Content-Type": "application/json" } });
+        expect(init.body).toContain('"signal_id":"S3"');
+        return new Response(JSON.stringify({ ...accountSchedule, id: "schedule-new", signal_id: "S3", time_of_day: "06:00" }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.includes("/schedules")) {
         expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer account-token");
@@ -1629,14 +1692,14 @@ describe("App", () => {
     fireEvent.click(screen.getByText("Code"));
 
     expect(screen.getByText(/#include <SparkIoT\.h>/)).toBeInTheDocument();
-    expect(screen.getByText(/Hesh IoT generated sketch for Smart Irrigation/)).toBeInTheDocument();
+    expect(screen.getByText(/HeshIoT generated sketch for Smart Irrigation/)).toBeInTheDocument();
     expect(screen.getByText(/SPARK_DEVICE_TOKEN = "spk_dev_irrigation_demo_9f3a"/)).toBeInTheDocument();
     expect(screen.getByText(/SPARK_DEVICE_ID = "device-irrigation"/)).toBeInTheDocument();
     expect(screen.getByText(/SparkIoT\.begin\(WIFI_SSID, WIFI_PASSWORD, BROKER_HOST, BROKER_PORT, SPARK_TENANT_ID, SPARK_DEVICE_ID, SPARK_DEVICE_TOKEN\)/)).toBeInTheDocument();
-    expect(screen.getByText(/SparkIoT\.virtualWrite\("V0", 50, "C"\)/)).toBeInTheDocument();
-    expect(screen.getByText(/SparkIoT\.setLocation\("V7", 3\.139, 101\.6869, 14, 8\)/)).toBeInTheDocument();
-    expect(screen.getByText(/SparkIoT\.onCommand\("V4", onV4Command\)/)).toBeInTheDocument();
-    expect(screen.getByText(/SparkIoT\.ack\("V4", state, "V4 command applied"\)/)).toBeInTheDocument();
+    expect(screen.getByText(/SparkIoT\.writeSignal\("S0", 50, "C"\)/)).toBeInTheDocument();
+    expect(screen.getByText(/SparkIoT\.setLocation\("S7", 3\.139, 101\.6869, 14, 8\)/)).toBeInTheDocument();
+    expect(screen.getByText(/SparkIoT\.onCommand\("S4", onS4Command\)/)).toBeInTheDocument();
+    expect(screen.getByText(/SparkIoT\.ack\("S4", state, "S4 command applied"\)/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Templates"));
     const homeTemplateCard = screen.getByRole("article", { name: /Smart Home template/i });
@@ -1646,9 +1709,9 @@ describe("App", () => {
     expect(screen.getByText(/#include <SparkIoT\.h>/)).toBeInTheDocument();
     expect(screen.getByText(/SPARK_DEVICE_TOKEN = "spk_dev_home_demo_2c8b"/)).toBeInTheDocument();
     expect(screen.getByText(/SPARK_DEVICE_ID = "device-home"/)).toBeInTheDocument();
-    expect(screen.getByText(/SparkIoT\.virtualWrite\("V1", 50, "%"\)/)).toBeInTheDocument();
-    expect(screen.getByText(/SparkIoT\.onCommand\("V0", onV0Command\)/)).toBeInTheDocument();
-    expect(screen.getByText(/SparkIoT\.ack\("V0", state, "V0 command applied"\)/)).toBeInTheDocument();
+    expect(screen.getByText(/SparkIoT\.writeSignal\("S1", 50, "%"\)/)).toBeInTheDocument();
+    expect(screen.getByText(/SparkIoT\.onCommand\("S0", onS0Command\)/)).toBeInTheDocument();
+    expect(screen.getByText(/SparkIoT\.ack\("S0", state, "S0 command applied"\)/)).toBeInTheDocument();
   });
 
   it("runs a visible Template Studio simulator event instead of a decorative button", async () => {
@@ -1662,7 +1725,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: /Run demo event/i }));
 
     expect(screen.getByRole("status")).toHaveTextContent("Demo event generated");
-    expect(screen.getByRole("status")).toHaveTextContent("device-irrigation V0");
+    expect(screen.getByRole("status")).toHaveTextContent("device-irrigation S0");
   });
 
   it("makes account Code tab binding explicit when the matching device token is hidden", async () => {
@@ -1675,8 +1738,8 @@ describe("App", () => {
       board: "ESP32",
       is_online: false,
       token: null,
-      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
     };
     const accountTemplate = {
       id: "template-account",
@@ -1684,9 +1747,9 @@ describe("App", () => {
       board: "ESP32",
       description: "Real account template",
       revision: 1,
-      datastreams: [
-        { id: "ds-temp", name: "Temperature", pin: "V0", dataType: "float", unit: "C", min: 0, max: 100, color: "#2563eb" },
-        { id: "ds-pump", name: "Pump", pin: "V1", dataType: "boolean", unit: "", min: 0, max: 1, color: "#10b981" }
+      signals: [
+        { id: "ds-temp", name: "Temperature", signal_id: "S0", dataType: "float", unit: "C", min: 0, max: 100, color: "#2563eb" },
+        { id: "ds-pump", name: "Pump", signal_id: "S1", dataType: "boolean", unit: "", min: 0, max: 1, color: "#10b981" }
       ],
       notifications: [],
       dashboard: {
@@ -1694,7 +1757,7 @@ describe("App", () => {
         project_id: "account-project",
         name: "Customer Greenhouse Dashboard",
         revision: 1,
-        widgets: [{ id: "w-temp", type: "gauge", title: "Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "account-device", channel: "V0", datastreamId: "ds-temp" }]
+        widgets: [{ id: "w-temp", type: "gauge", title: "Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "account-device", signal_id: "S0", signalRecordId: "ds-temp" }]
       }
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -1733,8 +1796,8 @@ describe("App", () => {
       board: "ESP32",
       is_online: true,
       token: "spk_once_visible",
-      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
     };
     const accountTemplate = {
       id: "template-account",
@@ -1742,8 +1805,8 @@ describe("App", () => {
       board: "ESP32",
       description: "Real account template",
       revision: 1,
-      datastreams: [
-        { id: "ds-temp", name: "Temperature", pin: "V0", dataType: "float", unit: "C", min: 0, max: 100, color: "#2563eb" }
+      signals: [
+        { id: "ds-temp", name: "Temperature", signal_id: "S0", dataType: "float", unit: "C", min: 0, max: 100, color: "#2563eb" }
       ],
       notifications: [],
       dashboard: {
@@ -1751,7 +1814,7 @@ describe("App", () => {
         project_id: "account-project",
         name: "Customer Greenhouse Dashboard",
         revision: 1,
-        widgets: [{ id: "w-temp", type: "gauge", title: "Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "", channel: "V0", datastreamId: "ds-temp" }]
+        widgets: [{ id: "w-temp", type: "gauge", title: "Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "", signal_id: "S0", signalRecordId: "ds-temp" }]
       }
     };
     let savedTemplateBody = "";
@@ -1960,7 +2023,7 @@ describe("App", () => {
 
     const authCard = screen.getByTestId("auth-card");
     expect(authCard).toHaveClass("login-panel", "auth-card");
-    expect(screen.getByLabelText("Hesh IoT")).toHaveClass("hesh-brand", "auth-brand");
+    expect(screen.getByLabelText("HeshIoT")).toHaveClass("hesh-brand", "auth-brand");
     expect(screen.getByTestId("auth-tabs")).toHaveClass("auth-mode-tabs");
     expect(screen.getByTestId("auth-form")).toHaveClass("auth-form");
     expect(screen.getByTestId("auth-primary-action")).toHaveClass("primary", "auth-primary-action");
@@ -2086,7 +2149,7 @@ describe("App", () => {
 
     render(<App />);
 
-    expect(await screen.findByText(/Reset your Hesh IoT password/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Reset your HeshIoT password/i)).toBeInTheDocument();
     expect(screen.queryByTestId("auth-tabs")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Reset token")).not.toBeInTheDocument();
@@ -2138,8 +2201,8 @@ describe("App", () => {
       name: "ESP32 Greenhouse Node",
       board: "ESP32",
       is_online: true,
-      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
     };
     const accountDashboard = {
       id: "account-dashboard",
@@ -2147,11 +2210,11 @@ describe("App", () => {
       name: "Customer Greenhouse Dashboard",
       revision: 4,
       widgets: [
-        { id: "account-widget-temp", type: "value", title: "Greenhouse Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "account-device", channel: "V0", unit: "C", min: 0, max: 60 }
+        { id: "account-widget-temp", type: "value", title: "Greenhouse Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "account-device", signal_id: "S0", unit: "C", min: 0, max: 60 }
       ]
     };
     const accountLatest = [
-      { id: "account-reading-v0", device_id: "account-device", channel: "V0", value: 28.6, unit: "C", observed_at: "2026-07-15T05:00:00Z", server_at: "2026-07-15T05:00:01Z" }
+      { id: "account-reading-v0", device_id: "account-device", signal_id: "S0", value: 28.6, unit: "C", observed_at: "2026-07-15T05:00:00Z", server_at: "2026-07-15T05:00:01Z" }
     ];
     const accountNotifications = [
       { id: "account-notification", title: "Account alert", body: "Greenhouse temperature stable", read: false, created_at: "2026-07-15T05:01:00Z" }
@@ -2203,6 +2266,7 @@ describe("App", () => {
     expect(await screen.findByLabelText("Dashboard project selector")).toHaveTextContent("Customer Greenhouse");
     expect(await screen.findByText("Greenhouse Temperature")).toBeInTheDocument();
     expect(await screen.findByText(/28\.6/)).toBeInTheDocument();
+    expect(screen.getByTestId("cockpit-header").querySelector("time")).toHaveAttribute("datetime", "2026-07-15T05:00:01.000Z");
 
     fireEvent.click(screen.getByText("Projects"));
     expect((await screen.findAllByText("Customer Greenhouse")).length).toBeGreaterThan(0);
@@ -2227,8 +2291,8 @@ describe("App", () => {
       name: "ESP32 Greenhouse Node",
       board: "ESP32",
       is_online: true,
-      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
     };
     const accountDashboard = {
       id: "account-dashboard",
@@ -2236,11 +2300,11 @@ describe("App", () => {
       name: "Customer Greenhouse Dashboard",
       revision: 4,
       widgets: [
-        { id: "account-widget-temp", type: "value", title: "Greenhouse Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "account-device", channel: "V0", unit: "C", min: 0, max: 60 }
+        { id: "account-widget-temp", type: "value", title: "Greenhouse Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "account-device", signal_id: "S0", unit: "C", min: 0, max: 60 }
       ]
     };
     const accountLatest = [
-      { id: "account-reading-v0", device_id: "account-device", channel: "V0", value: 28.6, unit: "C", observed_at: "2026-07-15T05:00:00Z", server_at: "2026-07-15T05:00:01Z" }
+      { id: "account-reading-v0", device_id: "account-device", signal_id: "S0", value: 28.6, unit: "C", observed_at: "2026-07-15T05:00:00Z", server_at: "2026-07-15T05:00:01Z" }
     ];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -2285,8 +2349,8 @@ describe("App", () => {
       board: "ESP32",
       is_online: true,
       token: "spk_once_visible",
-      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{channel}",
-      command_topic: "spark/v1/account-tenant/account-device/command/{channel}"
+      telemetry_topic: "spark/v1/account-tenant/account-device/telemetry/{signal_id}",
+      command_topic: "spark/v1/account-tenant/account-device/command/{signal_id}"
     };
     const accountDashboard = {
       id: "account-dashboard",
@@ -2294,12 +2358,13 @@ describe("App", () => {
       name: "Customer Greenhouse Dashboard",
       revision: 4,
       widgets: [
-        { id: "account-widget-temp", type: "value", title: "Greenhouse Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "account-device", channel: "V0", unit: "C", min: 0, max: 60 }
+        { id: "account-widget-temp", type: "value", title: "Greenhouse Temperature", x: 0, y: 0, w: 3, h: 3, deviceId: "account-device", signal_id: "S0", unit: "C", min: 0, max: 60 }
       ]
     };
     const accountLatest = [
-      { id: "account-reading-v0", device_id: "account-device", channel: "V0", value: 28.6, unit: "C", observed_at: "2026-07-15T05:00:00Z", server_at: "2026-07-15T05:00:01Z" }
+      { id: "account-reading-v0", device_id: "account-device", signal_id: "S0", value: 28.6, unit: "C", observed_at: "2026-07-15T05:00:00Z", server_at: "2026-07-15T05:00:01Z" }
     ];
+    const accountTemplate = { id: "account-template", name: "Greenhouse", board: "ESP32", description: "", revision: 1, signals: [{ id: "pump", name: "Pump", signal_id: "S8", dataType: "boolean", color: "#000" }], notifications: [], dashboard: accountDashboard };
     let commandPublished = false;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -2309,22 +2374,23 @@ describe("App", () => {
       if (url.includes("/telemetry/projects/account-project/latest")) return new Response(JSON.stringify(accountLatest), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.endsWith("/projects")) return new Response(JSON.stringify([accountProject]), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.endsWith("/devices")) return new Response(JSON.stringify([accountDevice]), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.endsWith("/templates")) return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.endsWith("/templates")) return new Response(JSON.stringify([accountTemplate]), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/notifications") || url.includes("/schedules")) return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/tenant/usage")) return new Response(JSON.stringify({ users: 1, max_users: 1, devices: 1, max_devices: 3, projects: 1, max_projects: 3, retention_days: 30 }), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/devices/account-device/commands")) {
+        expect(url).toContain("track_ack=true");
         expect(init?.method).toBe("POST");
         expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer account-token");
-        expect(init?.body).toContain('"channel":"V3"');
+        expect(init?.body).toContain('"signal_id":"S8"');
         commandPublished = true;
-        return new Response(JSON.stringify({ status: "published" }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ status: "published", command_id: "command-1" }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.includes("/devices/account-device/command-logs")) {
         expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer account-token");
         const logs = commandPublished
           ? [
-              { id: "ack-1", device_id: "account-device", channel: "V3", value: { status: "ok", value: true, message: "Pump command applied" }, status: "ack", created_at: "2026-07-15T05:00:05Z" },
-              { id: "cmd-1", device_id: "account-device", channel: "V3", value: true, status: "published", created_at: "2026-07-15T05:00:04Z" }
+              { id: "ack-1", device_id: "account-device", signal_id: "S8", value: { status: "ok", value: true, message: "Pump command applied" }, status: "ack", command_id: "command-1", created_at: "2026-07-15T05:00:05Z" },
+              { id: "cmd-1", device_id: "account-device", signal_id: "S8", value: true, status: "published", command_id: "command-1", created_at: "2026-07-15T05:00:04Z" }
             ]
           : [];
         return new Response(JSON.stringify(logs), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -2350,7 +2416,7 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Send test command/i }));
 
-    expect((await screen.findAllByText("published")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Device acknowledged")).toBeInTheDocument();
     expect((await screen.findAllByText("Board ACK")).length).toBeGreaterThan(0);
     expect(await screen.findByText(/Pump command applied/)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/demo/projects/account-project/board-test"), expect.anything());
@@ -2363,7 +2429,7 @@ describe("App", () => {
     expect(await screen.findByText("Verify your ESP32 / NodeMCU connection")).toBeInTheDocument();
     expect(screen.queryByTestId("board-readiness-checklist")).not.toBeInTheDocument();
     expect(screen.queryByText("Install SparkIoT v1.0.0")).not.toBeInTheDocument();
-    expect(screen.getByText("Latest received V pins")).toBeInTheDocument();
+    expect(screen.getByText("Latest signal readings")).toBeInTheDocument();
     expect(screen.getByText("Advanced MQTT details")).toBeInTheDocument();
   });
 
@@ -2377,7 +2443,7 @@ describe("App", () => {
 
     expect(screen.getByTestId("firmware-export-panel")).toHaveClass("firmware-system-panel");
     expect(screen.getByText("Firmware export package")).toBeInTheDocument();
-    expect(screen.getByText("Install the Hesh IoT SparkIoT device library")).toBeInTheDocument();
+    expect(screen.getByText("Install the HeshIoT SparkIoT device library")).toBeInTheDocument();
     expect(screen.getByText("Copy folder to Documents/Arduino/libraries/SparkIoT")).toBeInTheDocument();
     expect(screen.getByText("Set WiFi and broker")).toBeInTheDocument();
     expect(screen.getByText(/Do not use localhost/)).toBeInTheDocument();

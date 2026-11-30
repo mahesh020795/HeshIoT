@@ -11,9 +11,9 @@ def test_board_loop_smoke_script_exists_and_documents_full_loop():
 
     content = SCRIPT.read_text(encoding="utf-8")
     for expected in [
-        "telemetry/V0",
+        "telemetry/S0",
         "/demo/devices/{device_id}/commands",
-        "ack/V3",
+        "ack/S3",
         "/demo/devices/{device_id}/command-logs",
         "mosquitto_pub",
         "Spark IoT board loop smoke",

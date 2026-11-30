@@ -1,6 +1,7 @@
-import { BellRing, CheckCircle2, CreditCard, LockKeyhole, LogIn, LogOut, MailCheck, ShieldCheck, UserCircle } from "lucide-react";
+import { BellRing, CheckCircle2, CreditCard, LockKeyhole, LogOut, MailCheck, ShieldCheck, UserCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { UiBadge } from "../components/UiBadge";
 import { api, clearSession, getSession, saveSession } from "../lib/api";
 import { findPlan, normalizePlanCode, planCatalog } from "../lib/planCatalog";
 import type { UsageSummary, UserProfile } from "../lib/types";
@@ -133,7 +134,7 @@ export function SettingsPage() {
     }
 
     setPushStatus("checking");
-    setPushMessage("Requesting browser permission and registering Hesh IoT push worker...");
+    setPushMessage("Requesting browser permission and registering HeshIoT push worker...");
     try {
       const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
       if (permission !== "granted") {
@@ -185,7 +186,10 @@ export function SettingsPage() {
             <div className="account-state">
               <strong>{status === "loading" ? "Connecting account..." : "Not signed in"}</strong>
               <span>Sign in to view account details, plan usage, security status and push notification setup.</span>
-              <button type="button" className="primary" onClick={signInDemo} disabled={status === "loading"}><LogIn size={16} />Sign in demo account</button>
+              <button type="button" className="demo-sign-in" onClick={signInDemo} disabled={status === "loading"}>
+                <img src="/hesh-icon.svg?v=telemetry-reference" alt="" width={26} height={26} />
+                Sign in demo account
+              </button>
             </div>
           )}
           {error && <p className="error account-error">{error}</p>}
@@ -194,8 +198,8 @@ export function SettingsPage() {
         <article className="panel settings-card plan-usage-card" data-testid="plan-usage-card">
           <div className="panel-title"><CreditCard size={18} /><h2>Plan &amp; usage</h2></div>
           <div className="current-plan-box">
-            <span>Current plan</span>
-            <strong>Hesh IoT {currentPlanName}</strong>
+            <UiBadge tone="brand">Current plan</UiBadge>
+            <strong>HeshIoT {currentPlanName}</strong>
             <em>{priceLabel(usage, profile)}</em>
             <p>{currentPlan.purpose}</p>
           </div>
@@ -236,7 +240,7 @@ export function SettingsPage() {
         <div className="plan-ladder-grid">
           {planCatalog.map((plan) => (
             <div key={plan.code} className={`plan-tier-card ${activePlanCode === plan.code ? "active" : ""}`}>
-              <span>{activePlanCode === plan.code ? "Current plan" : "Available"}</span>
+              {activePlanCode === plan.code ? <UiBadge tone="brand">Current plan</UiBadge> : <UiBadge>Available</UiBadge>}
               {plan.badge && <b>{plan.badge}</b>}
               <strong>{plan.name}</strong>
               <em>{plan.price}</em>

@@ -104,19 +104,19 @@ def test_sparkiot_v1_release_contract_documents_supported_boards_and_protocol():
         assert "ESP8266" in content
         assert "Arduino Uno R4 WiFi" in content
         assert "Arduino Ethernet" in content
-        assert "spark/v1/{tenant_id}/{device_id}/telemetry/{channel}" in content
-        assert "spark/v1/{tenant_id}/{device_id}/command/{channel}" in content
-        assert "spark/v1/{tenant_id}/{device_id}/ack/{channel}" in content
+        assert "spark/v1/{tenant_id}/{device_id}/telemetry/{signal_id}" in content
+        assert "spark/v1/{tenant_id}/{device_id}/command/{signal_id}" in content
+        assert "spark/v1/{tenant_id}/{device_id}/ack/{signal_id}" in content
         assert "Install from ZIP" in content
 
 
 def test_sparkiot_library_ships_beginner_friendly_examples():
     examples = {
-        "ESP32_Smart_Irrigation/ESP32_Smart_Irrigation.ino": ["#include <SparkIoT.h>", "SparkIoT.virtualWrite(\"V0\"", "SparkIoT.onCommand(\"V3\"", "SparkIoT.ack(\"V3\""],
-        "ESP8266_Home_Relay/ESP8266_Home_Relay.ino": ["#include <SparkIoT.h>", "SparkIoT.virtualWrite(\"V1\"", "SparkIoT.onCommand(\"V0\""],
-        "GPS_Tracker/GPS_Tracker.ino": ["#include <SparkIoT.h>", "SparkIoT.setLocation(\"V0\""],
-        "Camera_URL/Camera_URL.ino": ["#include <SparkIoT.h>", "SparkIoT.setCameraUrl(\"V0\""],
-        "Generic_Client_Adapter/Generic_Client_Adapter.ino": ["#include <SparkIoT.h>", "EthernetClient networkClient", "SparkIoT.begin(networkClient", "SparkIoT.virtualWrite(\"V0\""],
+        "ESP32_Smart_Irrigation/ESP32_Smart_Irrigation.ino": ["#include <SparkIoT.h>", "SparkIoT.writeSignal(\"S0\"", "SparkIoT.onCommand(\"S3\"", "SparkIoT.ack(\"S3\""],
+        "ESP8266_Home_Relay/ESP8266_Home_Relay.ino": ["#include <SparkIoT.h>", "SparkIoT.writeSignal(\"S1\"", "SparkIoT.onCommand(\"S0\""],
+        "GPS_Tracker/GPS_Tracker.ino": ["#include <SparkIoT.h>", "SparkIoT.setLocation(\"S0\""],
+        "Camera_URL/Camera_URL.ino": ["#include <SparkIoT.h>", "SparkIoT.setCameraUrl(\"S0\""],
+        "Generic_Client_Adapter/Generic_Client_Adapter.ino": ["#include <SparkIoT.h>", "EthernetClient networkClient", "SparkIoT.begin(networkClient", "SparkIoT.writeSignal(\"S0\""],
     }
 
     for relative_path, expected_snippets in examples.items():

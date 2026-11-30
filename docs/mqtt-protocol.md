@@ -1,11 +1,11 @@
-# Hesh IoT MQTT Protocol v1
+# HeshIoT MQTT Protocol v1
 
 ## Topics
 
 ```text
-spark/v1/{tenant_id}/{device_id}/telemetry/{channel}
-spark/v1/{tenant_id}/{device_id}/command/{channel}
-spark/v1/{tenant_id}/{device_id}/ack/{channel}
+spark/v1/{tenant_id}/{device_id}/telemetry/{signal_id}
+spark/v1/{tenant_id}/{device_id}/command/{signal_id}
+spark/v1/{tenant_id}/{device_id}/ack/{signal_id}
 spark/v1/{tenant_id}/{device_id}/status
 ```
 
@@ -23,7 +23,7 @@ Devices publish telemetry, ack and status in their own namespace. Devices subscr
 }
 ```
 
-`message_id` is optional but recommended. Hesh IoT treats repeated telemetry with the same tenant, device, channel, and `message_id` as the same reading. This lets ESP32/ESP8266 boards safely retry MQTT publishes after weak WiFi without duplicating history rows or retriggering alert rules.
+`message_id` is optional but recommended. HeshIoT treats repeated telemetry with the same tenant, device, signal ID, and `message_id` as the same reading. This lets ESP32/ESP8266 boards safely retry MQTT publishes after weak WiFi without duplicating history rows or retriggering alert rules.
 
 The telemetry table also defines a database-level unique retry guard for non-empty `message_id` values, so the storage layer protects history even if two retry packets arrive at nearly the same time.
 
@@ -50,11 +50,11 @@ The repository includes SparkIoT Arduino Library v1 at `arduino/SparkIoT`. It ex
 ```cpp
 SparkIoT.begin(ssid, password, server, port, tenantId, deviceId, token);
 SparkIoT.run();
-SparkIoT.virtualWrite("V0", value, "unit");
-SparkIoT.setLocation("V5", lat, lng, speed, accuracy);
-SparkIoT.setCameraUrl("V6", url);
-SparkIoT.onCommand("V3", callback);
-SparkIoT.ack("V3", true, "Command applied");
+SparkIoT.virtualWrite("S0", value, "unit");
+SparkIoT.setLocation("S5", lat, lng, speed, accuracy);
+SparkIoT.setCameraUrl("S6", url);
+SparkIoT.onCommand("S3", callback);
+SparkIoT.ack("S3", true, "Command applied");
 ```
 
 Version 1 supports ESP32 and ESP8266 through the built-in WiFi helper and also supports Ethernet, WiFiNINA, WiFiS3, MKR GSM/NB, and similar boards through `SparkIoT.begin(networkClient, ...)` when the board library exposes an Arduino `Client`.
@@ -83,7 +83,7 @@ Telemetry payloads must be JSON objects:
 
 If a board retries the same telemetry packet, reuse the same `message_id`. If it is a new sensor sample, generate a new `message_id`.
 
-GPS virtual pins can send a value object:
+GPS signals can send a value object:
 
 ```json
 {
@@ -92,7 +92,7 @@ GPS virtual pins can send a value object:
 }
 ```
 
-Camera virtual pins can send a snapshot or stream URL:
+Camera signals can send a snapshot or stream URL:
 
 ```json
 {

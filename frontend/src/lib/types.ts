@@ -5,10 +5,11 @@ export type Device = { id: string; project_id: string; name: string; board: stri
 export type DeviceCreate = { project_id: string; name: string; board: BoardType };
 export type DeviceUpdate = DeviceCreate;
 export type Dashboard = { id: string; project_id: string; name: string; revision: number; widgets: WidgetConfig[] };
-export type Telemetry = { id: string; project_id?: string; device_id: string; channel: string; value: unknown; unit?: string | null; observed_at: string; server_at: string };
+export type Telemetry = { id: string; project_id?: string; device_id: string; signal_id: string; value: unknown; unit?: string | null; observed_at: string; server_at: string; origin?: "device" | "dashboard_command" };
 export type NotificationItem = { id: string; title: string; body: string; read: boolean; created_at: string };
-export type CommandLogItem = { id: string; device_id: string; channel: string; value: unknown; status: string; created_at: string };
-export type ScheduleItem = { id: string; project_id: string; device_id: string; channel: string; value: unknown; time_of_day: string; recurrence: string; timezone: string; is_active: boolean };
+export type CommandLogItem = { id: string; device_id: string; signal_id: string; value: unknown; status: string; created_at: string; command_id?: string };
+export type TemplateAlertStatus = { rule_id: string; device_id: string; status: string; delivery_status: string | null; evaluated_at: string; triggered_at: string | null };
+export type ScheduleItem = { id: string; project_id: string; device_id: string; signal_id: string; value: unknown; time_of_day: string; recurrence: string; timezone: string; is_active: boolean };
 export type ScheduleCreate = Omit<ScheduleItem, "id">;
 export type LiveBoardTestPayload = {
   tenant_id: string;
@@ -22,7 +23,7 @@ export type BoardType = "ESP32" | "ESP8266" | "Arduino" | "Raspberry Pi Pico" | 
 export type Datastream = {
   id: string;
   name: string;
-  pin: `V${number}`;
+  signal_id: `S${number}`;
   dataType: DataType;
   unit?: string;
   min?: number;
@@ -32,7 +33,8 @@ export type Datastream = {
 export type TemplateNotification = {
   id: string;
   name: string;
-  datastreamId: string;
+  signalRecordId: string;
+  deviceId?: string | null;
   operator: ">" | ">=" | "<" | "<=" | "==" | "changes";
   threshold?: number;
   channel: "push" | "in_app" | "email";
@@ -44,7 +46,7 @@ export type DeviceTemplate = {
   board: BoardType;
   description: string;
   revision: number;
-  datastreams: Datastream[];
+  signals: Datastream[];
   notifications: TemplateNotification[];
   dashboard: Dashboard;
 };
@@ -57,8 +59,8 @@ export type WidgetConfig = {
   w: number;
   h: number;
   deviceId: string;
-  channel: string;
-  datastreamId?: string;
+  signal_id: string;
+  signalRecordId?: string;
   unit?: string;
   min?: number;
   max?: number;

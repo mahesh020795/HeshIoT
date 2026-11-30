@@ -13,6 +13,7 @@ vi.mock("leaflet", () => ({
   default: {
     map: () => ({ setView: vi.fn().mockReturnThis(), remove: vi.fn(), invalidateSize: vi.fn() }),
     tileLayer: () => ({ addTo: vi.fn() }),
+    icon: () => ({}),
     marker: () => ({ addTo: vi.fn() })
   }
 }));
@@ -31,8 +32,8 @@ function connectionDevice(id: string, isOnline: boolean): Device {
     name: id.replace(/-/g, " "),
     board: "ESP32",
     is_online: isOnline,
-    telemetry_topic: `spark/v1/tenant/${id}/telemetry/{channel}`,
-    command_topic: `spark/v1/tenant/${id}/command/{channel}`,
+    telemetry_topic: `spark/v1/tenant/${id}/telemetry/{signal_id}`,
+    command_topic: `spark/v1/tenant/${id}/command/{signal_id}`,
   };
 }
 
@@ -43,7 +44,7 @@ async function renderConnectionStatus(devices: Device[]) {
     project_id: "project-health",
     name: "Health Dashboard",
     revision: 1,
-    widgets: [{ id: "health-value", type: "value", title: "Health value", x: 0, y: 0, w: 3, h: 2, deviceId: devices[0]?.id ?? "", channel: "V0" }],
+    widgets: [{ id: "health-value", type: "value", title: "Health value", x: 0, y: 0, w: 3, h: 2, deviceId: devices[0]?.id ?? "", signal_id: "S0" }],
   });
   vi.spyOn(api, "latest").mockResolvedValue([]);
   render(<DashboardPage projectId="project-health" devices={devices} />);
@@ -110,7 +111,7 @@ describe("DashboardPage account input persistence", () => {
     expect(screen.getByText("Template").closest(".dashboard-empty-flow-step")).toBeTruthy();
     const nextSteps = screen.getByRole("list", { name: "Next steps to a live dashboard" });
     expect(nextSteps).toHaveTextContent("Template");
-    expect(nextSteps).toHaveTextContent("Board model and V pins");
+    expect(nextSteps).toHaveTextContent("Board model and signals");
     expect(nextSteps).toHaveTextContent("Device code");
     expect(nextSteps).toHaveTextContent("ESP32 / ESP8266 sketch");
     expect(nextSteps).toHaveTextContent("Live dashboard");
@@ -130,8 +131,8 @@ describe("DashboardPage account input persistence", () => {
       name: "ESP32 Account Node",
       board: "ESP32",
       is_online: true,
-      telemetry_topic: "spark/v1/tenant-account/device-account/telemetry/{channel}",
-      command_topic: "spark/v1/tenant-account/device-account/command/{channel}",
+      telemetry_topic: "spark/v1/tenant-account/device-account/telemetry/{signal_id}",
+      command_topic: "spark/v1/tenant-account/device-account/command/{signal_id}",
     };
     const dashboard: Dashboard = {
       id: "dashboard-account",
@@ -148,7 +149,7 @@ describe("DashboardPage account input persistence", () => {
           w: 3,
           h: 3,
           deviceId: "device-account",
-          channel: "V12",
+          signal_id: "S12",
         }
       ],
     };
@@ -157,7 +158,7 @@ describe("DashboardPage account input persistence", () => {
         id: "reading-original",
         project_id: "project-account",
         device_id: "device-account",
-        channel: "V12",
+        signal_id: "S12",
         value: "06:00",
         observed_at: "2026-07-17T00:00:00Z",
         server_at: "2026-07-17T00:00:00Z",
@@ -168,7 +169,7 @@ describe("DashboardPage account input persistence", () => {
         id: "reading-saved",
         project_id: "project-account",
         device_id: "device-account",
-        channel: "V12",
+        signal_id: "S12",
         value: "18:30",
         observed_at: "2026-07-17T00:01:00Z",
         server_at: "2026-07-17T00:01:00Z",
@@ -185,7 +186,7 @@ describe("DashboardPage account input persistence", () => {
     expect(connectionStatus).toHaveTextContent("Connected");
     expect(connectionStatus).toHaveTextContent("ESP32 Account Node is online");
     fireEvent.change(screen.getByLabelText("Selected command time"), { target: { value: "18:30" } });
-    expect(command).toHaveBeenCalledWith("device-account", "V12", "18:30");
+    expect(command).toHaveBeenCalledWith("device-account", "S12", "18:30");
     first.unmount();
     localStorage.clear();
 

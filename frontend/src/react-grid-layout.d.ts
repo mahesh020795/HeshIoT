@@ -26,8 +26,10 @@ declare module "react-grid-layout/legacy" {
     draggableCancel?: string;
     compactType?: "vertical" | "horizontal" | null;
     preventCollision?: boolean;
+    allowOverlap?: boolean;
     onLayoutChange?: (layout: Layout) => void;
-    onResizeStop?: (layout: Layout) => void;
+    onDragStop?: (layout: Layout, previous: Layout[number] | null, item: Layout[number] | null) => void;
+    onResizeStop?: (layout: Layout, previous: Layout[number] | null, item: Layout[number] | null) => void;
     children?: ReactNode;
   };
 

@@ -1,6 +1,6 @@
 # SparkIoT Arduino Library
 
-SparkIoT Arduino Library v1.0.0 is the Arduino IDE package for connecting ESP32, ESP8266, and Arduino `Client`-compatible network boards to Spark IoT with a Blynk-style virtual pin API.
+SparkIoT Arduino Library v1.0.0 connects ESP32, ESP8266, and Arduino `Client`-compatible network boards to HeshIoT. Use numbered Signals such as `S0` for readings and `S3` for commands.
 
 ## Install
 
@@ -37,12 +37,12 @@ const int BROKER_PORT = 1883;
 SparkIoT.begin(wifiSsid, wifiPassword, brokerHost, brokerPort, tenantId, deviceId, token);
 SparkIoT.begin(networkClient, brokerHost, brokerPort, tenantId, deviceId, token);
 SparkIoT.run();
-SparkIoT.virtualWrite("V0", 29.4, "C");
-SparkIoT.virtualWrite("V1", true);
-SparkIoT.setLocation("V5", 3.139, 101.6869, 14, 8);
-SparkIoT.setCameraUrl("V6", "http://device.local/snapshot.jpg");
-SparkIoT.onCommand("V3", onCommand);
-SparkIoT.ack("V3", true, "Command applied");
+SparkIoT.writeSignal("S0", 29.4, "C");
+SparkIoT.writeSignal("S1", true);
+SparkIoT.setLocation("S5", 3.139, 101.6869, 14, 8);
+SparkIoT.setCameraUrl("S6", "http://device.local/snapshot.jpg");
+SparkIoT.onCommand("S3", onCommand);
+SparkIoT.ack("S3", true, "Command applied");
 SparkIoT.publishStatus("online");
 
 Serial.println(SparkIoT.lastError());
@@ -105,7 +105,7 @@ The same pattern works with WiFiNINA, WiFiS3, MKR GSM/NB, and other Arduino libr
 ## Protocol mapping
 
 ```text
-spark/v1/{tenant_id}/{device_id}/telemetry/{channel}
-spark/v1/{tenant_id}/{device_id}/command/{channel}
-spark/v1/{tenant_id}/{device_id}/ack/{channel}
+spark/v1/{tenant_id}/{device_id}/telemetry/{signal_id}
+spark/v1/{tenant_id}/{device_id}/command/{signal_id}
+spark/v1/{tenant_id}/{device_id}/ack/{signal_id}
 ```

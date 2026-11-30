@@ -4,17 +4,30 @@ import { ArrowRight, Code2, LayoutDashboard, PlayCircle, Workflow } from "lucide
 import { api, getSession, realtimeUrl } from "../lib/api";
 import type { Dashboard, Device, Telemetry } from "../lib/types";
 import { Widget } from "../components/widgets/Widget";
+import { desktopWidgetPlacement } from "../lib/dashboardLayout";
+
+function widgetCellStyle(widget: Dashboard["widgets"][number], widgets: Dashboard["widgets"]): React.CSSProperties {
+  const rows = Number.isFinite(widget.h) ? Math.max(1, Math.min(6, widget.h)) : 3;
+  return {
+    ...desktopWidgetPlacement(widget, widgets.filter((item) => item !== widget)),
+    ["--widget-height-font" as string]: `${6 + rows * 3}px`
+  };
+}
 
 export function DashboardPage({
   projectId,
   devices,
   onCreateDashboard,
   onPreviewDemo,
+  showConnectionStatus = true,
+  onReceivedTelemetry,
 }: {
   projectId: string;
   devices: Device[];
   onCreateDashboard?: () => void;
   onPreviewDemo?: () => void;
+  showConnectionStatus?: boolean;
+  onReceivedTelemetry?: (projectId: string, readings: Telemetry[] | null) => void;
 }) {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [latest, setLatest] = useState<Record<string, Telemetry>>({});
@@ -28,15 +41,19 @@ export function DashboardPage({
       .then(([nextDashboard, readings]) => {
         if (!mounted) return;
         setDashboard(nextDashboard);
-        setLatest({ ...Object.fromEntries(readings.map((reading) => [`${reading.device_id}:${reading.channel}`, reading])), ...readPersistedDashboardInputs(projectId) });
+        onReceivedTelemetry?.(projectId, readings);
+        setLatest({ ...Object.fromEntries(readings.map((reading) => [`${reading.device_id}:${reading.signal_id}`, reading])), ...readPersistedDashboardInputs(projectId) });
       })
       .catch(() => {
-        if (mounted) setDashboard({ id: `${projectId}-empty-dashboard`, project_id: projectId, name: "Dashboard", revision: 1, widgets: [] });
+        if (mounted) {
+          setDashboard({ id: `${projectId}-empty-dashboard`, project_id: projectId, name: "Dashboard", revision: 1, widgets: [] });
+          onReceivedTelemetry?.(projectId, null);
+        }
       });
     return () => {
       mounted = false;
     };
-  }, [projectId]);
+  }, [projectId, onReceivedTelemetry]);
 
   useEffect(() => {
     const token = getSession()?.access_token;
@@ -46,11 +63,12 @@ export function DashboardPage({
       const parsed = JSON.parse(event.data);
       if (parsed.type === "telemetry") {
         const reading = parsed.payload as Telemetry;
-        setLatest((current) => ({ ...current, [`${reading.device_id}:${reading.channel}`]: reading }));
+        onReceivedTelemetry?.(projectId, [reading]);
+        setLatest((current) => ({ ...current, [`${reading.device_id}:${reading.signal_id}`]: reading }));
       }
     };
     return () => ws.close();
-  }, [projectId]);
+  }, [projectId, onReceivedTelemetry]);
 
   const sortedWidgets = useMemo(() => [...(dashboard?.widgets ?? [])].sort((a, b) => a.y - b.y || a.x - b.x), [dashboard]);
 
@@ -68,11 +86,11 @@ export function DashboardPage({
   }
 
   function updateCommandReading(widget: Dashboard["widgets"][number], value: unknown) {
-    const key = `${widget.deviceId}:${widget.channel}`;
+    const key = `${widget.deviceId}:${widget.signal_id}`;
     const nextReading: Telemetry = {
-      id: latest[key]?.id ?? `command-${widget.deviceId}-${widget.channel}`,
+      id: latest[key]?.id ?? `command-${widget.deviceId}-${widget.signal_id}`,
       device_id: widget.deviceId,
-      channel: widget.channel,
+      signal_id: widget.signal_id,
       value,
       unit: widget.unit,
       observed_at: new Date().toISOString(),
@@ -80,7 +98,7 @@ export function DashboardPage({
     };
     setLatest((current) => ({ ...current, [key]: nextReading }));
     persistDashboardInput(projectId, nextReading);
-    void api.command(widget.deviceId, widget.channel, value).catch(() => undefined);
+    void api.command(widget.deviceId, widget.signal_id, value).catch(() => undefined);
   }
 
   return (
@@ -89,7 +107,7 @@ export function DashboardPage({
         <DashboardEmptyState onCreateDashboard={onCreateDashboard} onPreviewDemo={onPreviewDemo} />
       ) : (
         <>
-          <DashboardConnectionStatus devices={devices} />
+          {showConnectionStatus && <DashboardConnectionStatus devices={devices} />}
           <div className={edit ? "layout edit-mode gemini-widget-canvas" : "layout gemini-widget-canvas"} data-testid="gemini-widget-canvas">
             {sortedWidgets.map((widget) => (
               <div
@@ -98,10 +116,10 @@ export function DashboardPage({
                 onDragStart={() => setDraggingId(widget.id)}
                 onDragOver={(event) => edit && event.preventDefault()}
                 onDrop={() => moveWidget(widget.id)}
-                style={{ gridColumn: `span ${Math.min(widget.w, 12)}`, minHeight: `${widget.h * 92}px` }}
+                style={widgetCellStyle(widget, sortedWidgets)}
                 key={widget.id}
               >
-                <Widget config={widget} reading={latest[`${widget.deviceId}:${widget.channel}`]} devices={devices} onCommand={updateCommandReading} />
+                <Widget config={widget} reading={latest[`${widget.deviceId}:${widget.signal_id}`]} devices={devices} onCommand={updateCommandReading} historyMode="account" />
               </div>
             ))}
           </div>
@@ -115,12 +133,14 @@ export function LocalDashboardPage({
   projectId,
   initialDashboard,
   initialLatest,
-  devices
+  devices,
+  showConnectionStatus = true
 }: {
   projectId: string;
   initialDashboard: Dashboard;
   initialLatest: Record<string, Telemetry>;
   devices: Device[];
+  showConnectionStatus?: boolean;
 }) {
   const [dashboard, setDashboard] = useState<Dashboard>(initialDashboard);
   const [latest, setLatest] = useState<Record<string, Telemetry>>(initialLatest);
@@ -163,13 +183,13 @@ export function LocalDashboardPage({
   }
 
   function updateLocalCommandReading(widget: Dashboard["widgets"][number], value: unknown) {
-    const key = `${widget.deviceId}:${widget.channel}`;
+    const key = `${widget.deviceId}:${widget.signal_id}`;
     setLatest((current) => ({
       ...current,
       [key]: {
-        id: current[key]?.id ?? `local-command-${widget.deviceId}-${widget.channel}`,
+        id: current[key]?.id ?? `local-command-${widget.deviceId}-${widget.signal_id}`,
         device_id: widget.deviceId,
-        channel: widget.channel,
+        signal_id: widget.signal_id,
         value,
         unit: widget.unit,
         observed_at: new Date().toISOString(),
@@ -177,20 +197,20 @@ export function LocalDashboardPage({
       }
     }));
     persistDashboardInput(projectId, {
-      id: latest[key]?.id ?? `local-command-${widget.deviceId}-${widget.channel}`,
+      id: latest[key]?.id ?? `local-command-${widget.deviceId}-${widget.signal_id}`,
       device_id: widget.deviceId,
-      channel: widget.channel,
+      signal_id: widget.signal_id,
       value,
       unit: widget.unit,
       observed_at: new Date().toISOString(),
       server_at: new Date().toISOString()
     });
-    void api.demoCommand(widget.deviceId, widget.channel, value).catch(() => undefined);
+    void api.demoCommand(widget.deviceId, widget.signal_id, value).catch(() => undefined);
   }
 
   return (
     <section className="overview-page hesh-operation-surface" data-ui-mode="operation">
-      <DashboardConnectionStatus devices={devices} />
+      {showConnectionStatus && <DashboardConnectionStatus devices={devices} />}
       <div className={edit ? "layout edit-mode gemini-widget-canvas" : "layout gemini-widget-canvas"} data-testid="gemini-widget-canvas">
         {sortedWidgets.map((widget) => (
           <div
@@ -199,10 +219,10 @@ export function LocalDashboardPage({
             onDragStart={() => setDraggingId(widget.id)}
             onDragOver={(event) => edit && event.preventDefault()}
             onDrop={() => moveWidget(widget.id)}
-            style={{ gridColumn: `span ${Math.min(widget.w, 12)}`, minHeight: `${widget.h * 92}px` }}
+            style={widgetCellStyle(widget, sortedWidgets)}
             key={widget.id}
           >
-            <Widget config={widget} reading={latest[`${widget.deviceId}:${widget.channel}`]} devices={devices} onCommand={updateLocalCommandReading} />
+            <Widget config={widget} reading={latest[`${widget.deviceId}:${widget.signal_id}`]} devices={devices} onCommand={updateLocalCommandReading} historyMode="demo" />
           </div>
         ))}
       </div>
@@ -219,8 +239,19 @@ function readPersistedDashboardInputs(projectId: string): Record<string, Telemet
   try {
     const raw = window.localStorage.getItem(dashboardInputStorageKey(projectId));
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, Telemetry>;
-    return parsed && typeof parsed === "object" ? parsed : {};
+    const parsed = JSON.parse(raw) as Record<string, Telemetry & { channel?: string }>;
+    if (!parsed || typeof parsed !== "object") return {};
+    const readings: Record<string, Telemetry> = {};
+    for (const reading of Object.values(parsed)) {
+      if (!reading || typeof reading.device_id !== "string") continue;
+      const { channel, ...rest } = reading;
+      const id = reading.signal_id ?? channel;
+      if (typeof id !== "string") continue;
+      const signal_id = id.replace(/^V([0-9]+)$/, "S$1");
+      const key = `${reading.device_id}:${signal_id}`;
+      if (!readings[key] || readings[key].observed_at <= reading.observed_at) readings[key] = { ...rest, signal_id };
+    }
+    return readings;
   } catch {
     return {};
   }
@@ -228,12 +259,12 @@ function readPersistedDashboardInputs(projectId: string): Record<string, Telemet
 
 function persistDashboardInput(projectId: string, reading: Telemetry) {
   if (typeof window === "undefined") return;
-  const key = `${reading.device_id}:${reading.channel}`;
+  const key = `${reading.device_id}:${reading.signal_id}`;
   const current = readPersistedDashboardInputs(projectId);
   window.localStorage.setItem(dashboardInputStorageKey(projectId), JSON.stringify({ ...current, [key]: reading }));
 }
 
-function DashboardConnectionStatus({ devices }: { devices: Device[] }) {
+export function DashboardConnectionStatus({ devices }: { devices: Device[] }) {
   const onlineDevices = devices.filter((device) => device.is_online);
   const state = devices.length === 0
     ? "no-devices"
@@ -283,7 +314,7 @@ function DashboardEmptyState({
         <div className="dashboard-empty-copy">
           <span className="section-kicker">Dashboard not created</span>
           <h2>Create your first dashboard</h2>
-          <p>Start with a template, create a project, map datastreams, then provision a device. Hesh IoT will generate the live dashboard and Arduino-ready code.</p>
+          <p>Start with a template, create a project, map signals, then provision a device. HeshIoT will generate the live dashboard and Arduino-ready code.</p>
           <div className="dashboard-empty-actions">
             <button className="primary" type="button" onClick={onCreateDashboard}>
               <LayoutDashboard size={17} /> Create dashboard
@@ -296,7 +327,7 @@ function DashboardEmptyState({
         <ol className="dashboard-empty-flow" aria-label="Next steps to a live dashboard">
           <li className="dashboard-empty-flow-step">
             <span className="dashboard-empty-flow-icon"><Workflow size={18} /></span>
-            <span><strong>Template</strong><small>Board model and V pins</small></span>
+            <span><strong>Template</strong><small>Board model and signals</small></span>
             <ArrowRight className="dashboard-empty-flow-arrow" size={16} aria-hidden="true" />
           </li>
           <li className="dashboard-empty-flow-step">

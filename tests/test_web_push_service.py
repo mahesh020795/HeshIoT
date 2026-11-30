@@ -63,8 +63,8 @@ def test_service_worker_fallback_notifications_use_hesh_iot_brand():
     )
 
     assert json.loads(result.stdout) == [
-        {"title": "Hesh IoT Alert", "body": "A Hesh IoT notification was received."},
-        {"title": "Hesh IoT Alert", "body": "A Hesh IoT notification was received."},
+        {"title": "HeshIoT Alert", "body": "A HeshIoT notification was received."},
+        {"title": "HeshIoT Alert", "body": "A HeshIoT notification was received."},
     ]
 
 
@@ -76,14 +76,14 @@ def test_web_push_requires_complete_vapid_configuration():
 
 
 def test_web_push_payload_uses_notification_shape():
-    notification = SimpleNamespace(id="n-1", title="Temperature Alert", body="V0 is 82 > 80", created_at=SimpleNamespace(isoformat=lambda: "2026-07-15T04:00:00Z"))
+    notification = SimpleNamespace(id="n-1", title="Temperature Alert", body="S0 is 82 > 80", created_at=SimpleNamespace(isoformat=lambda: "2026-07-15T04:00:00Z"))
 
     payload = json.loads(notification_payload(notification))
 
     assert payload == {
         "id": "n-1",
         "title": "Temperature Alert",
-        "body": "V0 is 82 > 80",
+        "body": "S0 is 82 > 80",
         "created_at": "2026-07-15T04:00:00Z",
     }
 

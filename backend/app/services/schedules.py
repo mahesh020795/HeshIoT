@@ -65,11 +65,11 @@ def run_due_schedules_once(db: Session, now: datetime | None = None) -> int:
             continue
         command_value = unwrap_command_value(schedule.command_value)
         try:
-            publish_command(schedule.tenant_id, schedule.device_id, schedule.channel, command_value)
+            publish_command(schedule.tenant_id, schedule.device_id, schedule.signal_id, command_value)
             publish_status = key
         except Exception:
             publish_status = key
-        db.add(CommandLog(tenant_id=schedule.tenant_id, device_id=schedule.device_id, channel=schedule.channel, value={"raw": command_value}, status=publish_status))
+        db.add(CommandLog(tenant_id=schedule.tenant_id, device_id=schedule.device_id, signal_id=schedule.signal_id, value={"raw": command_value}, status=publish_status))
         executed += 1
     db.commit()
     return executed

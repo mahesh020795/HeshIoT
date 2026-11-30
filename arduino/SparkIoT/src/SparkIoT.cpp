@@ -1,9 +1,9 @@
 #include "SparkIoT.h"
 
 // Spark IoT protocol paths. PubSubClient handles the MQTT transport.
-// spark/v1/{tenant_id}/{device_id}/telemetry/{channel}
+// spark/v1/{tenant_id}/{device_id}/telemetry/{signal_id}
 // spark/v1/{tenant_id}/{device_id}/command/#
-// spark/v1/{tenant_id}/{device_id}/ack/{channel}
+// spark/v1/{tenant_id}/{device_id}/ack/{signal_id}
 
 SparkIoTClient* SparkIoTClient::_activeClient = nullptr;
 SparkIoTClient SparkIoT;
@@ -178,14 +178,19 @@ void SparkIoTClient::onCommand(const char* channel, SparkIoTCommandCallback call
 
 bool SparkIoTClient::ack(const char* channel, bool value, const char* message) {
   char escapedMessage[120];
-  char valueJson[180];
+  char valueJson[325];
   escapeJson(message, escapedMessage, sizeof(escapedMessage));
   snprintf(
     valueJson,
     sizeof(valueJson),
-    "{\"status\":\"ok\",\"value\":%s,\"message\":\"%s\"}",
+    "{\"status\":\"ok\",\"value\":%s,\"message\":\"%s\"%s%s%s%s%s}",
     value ? "true" : "false",
-    escapedMessage
+    escapedMessage,
+    _activeCommandId[0] ? ",\"command_id\":\"" : "",
+    _activeCommandId,
+    _activeCommandId[0] ? "\",\"token\":\"" : "",
+    _activeCommandId[0] && _token ? _token : "",
+    _activeCommandId[0] ? "\"" : ""
   );
   return publishJson("ack", channel, valueJson, "");
 }
@@ -275,9 +280,7 @@ bool SparkIoTClient::publishJson(const char* kind, const char* channel, const ch
     setLastError("OK");
   }
   Serial.print("SparkIoT publish ");
-  Serial.print(topic);
-  Serial.print(" -> ");
-  Serial.println(payload);
+  Serial.println(topic);
   return ok;
 }
 
@@ -301,6 +304,17 @@ void SparkIoTClient::handleMessage(char* topic, byte* payload, unsigned int leng
 
   const char* channel = extractChannel(topic);
   const bool value = parseBoolPayload(payloadText);
+  _activeCommandId[0] = '\0';
+  const char* key = "\"command_id\":\"";
+  const char* commandId = strstr(payloadText, key);
+  if (commandId) {
+    commandId += strlen(key);
+    const size_t length = strspn(commandId, "0123456789abcdef");
+    if (length == 32 && commandId[length] == '"') {
+      memcpy(_activeCommandId, commandId, 32);
+      _activeCommandId[32] = '\0';
+    }
+  }
 
   Serial.print("SparkIoT command ");
   Serial.print(channel);
@@ -312,6 +326,7 @@ void SparkIoTClient::handleMessage(char* topic, byte* payload, unsigned int leng
       _handlers[index].callback(channel, value, payloadText);
     }
   }
+  _activeCommandId[0] = '\0';
 }
 
 const char* SparkIoTClient::extractChannel(char* topic) {

@@ -20,8 +20,8 @@ describe("SchedulesPage timezone selector", () => {
           name: "ESP32 Irrigation Node",
           board: "ESP32",
           is_online: true,
-          telemetry_topic: "spark/v1/demo-tenant/device-1/telemetry/{channel}",
-          command_topic: "spark/v1/demo-tenant/device-1/command/{channel}",
+          telemetry_topic: "spark/v1/demo-tenant/device-1/telemetry/{signal_id}",
+          command_topic: "spark/v1/demo-tenant/device-1/command/{signal_id}",
         }]}
         schedules={[]}
         selectedProjectId="project-1"

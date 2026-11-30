@@ -1,10 +1,13 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from email_validator import EmailNotValidError, validate_email as validate_email_address
-from pydantic import BaseModel, Field, HttpUrl, field_validator
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl, field_validator
 
 from app.core.config import get_settings
+from app.core.signal_ids import canonical_signal_fields, canonical_signal_id
+
+SignalAddress = Annotated[str, Field(min_length=1, max_length=120), AfterValidator(canonical_signal_id)]
 
 
 def validate_email(value: str) -> str:
@@ -147,6 +150,7 @@ class DashboardUpdate(BaseModel):
         max_widgets = get_settings().starter_max_widgets
         if len(widgets) > max_widgets:
             raise ValueError(f"Current plan allows {max_widgets} widgets per dashboard")
+        widgets = [canonical_signal_fields(widget) for widget in widgets]
         for widget in widgets:
             if widget.get("type") not in allowed:
                 raise ValueError(f"Unsupported widget type: {widget.get('type')}")
@@ -193,7 +197,7 @@ def validate_schedule_widget(widget: dict[str, Any]) -> None:
 class DatastreamDefinition(BaseModel):
     id: str = Field(min_length=2, max_length=80)
     name: str = Field(min_length=1, max_length=120)
-    pin: str = Field(pattern=r"^V([0-9]|[1-5][0-9]|6[0-3])$")
+    signal_id: str = Field(pattern=r"^S([0-9]|[1-5][0-9]|6[0-3])$")
     dataType: Literal["integer", "float", "string", "boolean", "gps", "image", "time", "date"]
     unit: str | None = Field(default="", max_length=24)
     min: float | None = None
@@ -212,7 +216,8 @@ class DatastreamDefinition(BaseModel):
 class TemplateNotificationDefinition(BaseModel):
     id: str = Field(min_length=2, max_length=100)
     name: str = Field(min_length=1, max_length=120)
-    datastreamId: str = Field(min_length=2, max_length=80)
+    signalRecordId: str = Field(min_length=2, max_length=80)
+    deviceId: str | None = Field(default=None, max_length=36)
     operator: Literal[">", ">=", "<", "<=", "==", "changes"]
     threshold: float | None = None
     channel: Literal["push", "in_app", "email"]
@@ -237,28 +242,30 @@ class TemplateStudioUpdate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     board: Literal["ESP32", "ESP8266", "Arduino", "Raspberry Pi Pico", "STM32"]
     description: str = Field(default="", max_length=500)
-    datastreams: list[DatastreamDefinition] = Field(min_length=1, max_length=64)
+    signals: list[DatastreamDefinition] = Field(min_length=1, max_length=64)
     notifications: list[TemplateNotificationDefinition] = Field(default_factory=list, max_length=20)
     dashboard: TemplateDashboardPayload
 
-    @field_validator("datastreams")
+    @field_validator("signals")
     @classmethod
     def validate_unique_virtual_pins(cls, streams: list[DatastreamDefinition]) -> list[DatastreamDefinition]:
-        pins = [stream.pin for stream in streams]
+        pins = [stream.signal_id for stream in streams]
         if len(pins) != len(set(pins)):
-            raise ValueError("Virtual pins must be unique")
+            raise ValueError("Signal IDs must be unique")
         ids = [stream.id for stream in streams]
         if len(ids) != len(set(ids)):
-            raise ValueError("Datastream IDs must be unique")
+            raise ValueError("Signal record IDs must be unique")
         return streams
 
     @field_validator("notifications")
     @classmethod
     def validate_notification_targets(cls, notifications: list[TemplateNotificationDefinition], info):
-        stream_ids = {stream.id for stream in info.data.get("datastreams", [])}
+        if len({rule.id for rule in notifications}) != len(notifications):
+            raise ValueError("Notification rule IDs must be unique")
+        stream_ids = {stream.id for stream in info.data.get("signals", [])}
         for rule in notifications:
-            if rule.datastreamId not in stream_ids:
-                raise ValueError(f"Notification {rule.id} references an unknown datastream")
+            if rule.signalRecordId not in stream_ids:
+                raise ValueError(f"Notification {rule.id} references an unknown signal")
         return notifications
 
 
@@ -268,7 +275,7 @@ class TemplateStudioResponse(BaseModel):
     board: str
     description: str
     revision: int
-    datastreams: list[dict[str, Any]]
+    signals: list[dict[str, Any]]
     notifications: list[dict[str, Any]]
     dashboard: DashboardResponse
 
@@ -276,7 +283,7 @@ class TemplateStudioResponse(BaseModel):
 class TelemetryIngestRequest(BaseModel):
     device_id: str
     token: str
-    channel: str = Field(min_length=1, max_length=120)
+    signal_id: SignalAddress
     value: Any
     unit: str | None = None
     ts: datetime | None = None
@@ -288,22 +295,23 @@ class TelemetryResponse(BaseModel):
     id: str
     project_id: str
     device_id: str
-    channel: str
+    signal_id: str
     value: Any
     unit: str | None
     observed_at: datetime
     server_at: datetime
+    origin: Literal["device", "dashboard_command"] = "device"
 
 
 class CommandRequest(BaseModel):
-    channel: str = Field(min_length=1, max_length=120)
+    signal_id: SignalAddress
     value: Any
 
 
 class ScheduleCreate(BaseModel):
     project_id: str
     device_id: str
-    channel: str = Field(min_length=1, max_length=120)
+    signal_id: SignalAddress
     value: Any
     time_of_day: str = Field(pattern=r"^\d{2}:\d{2}$")
     recurrence: str = Field(default="daily", max_length=20)
@@ -335,7 +343,7 @@ class ScheduleResponse(BaseModel):
     id: str
     project_id: str
     device_id: str
-    channel: str
+    signal_id: str
     value: Any
     time_of_day: str
     recurrence: str
@@ -364,7 +372,7 @@ class PushSubscriptionCreate(BaseModel):
 class AlertRuleCreate(BaseModel):
     project_id: str
     device_id: str
-    channel: str
+    signal_id: SignalAddress
     operator: Literal[">", ">=", "<", "<=", "=="]
     threshold: float
     cooldown_seconds: int = Field(default=300, ge=30, le=86400)

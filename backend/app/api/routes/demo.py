@@ -21,10 +21,10 @@ def _demo_device_or_404(db: Session, device_id: str) -> Device:
     return device
 
 
-def _demo_history_query(device_id: str, channel: str | None = None):
+def _demo_history_query(device_id: str, signal_id: str | None = None):
     stmt = select(Telemetry).where(Telemetry.tenant_id == DEMO_TENANT_ID, Telemetry.device_id == device_id)
-    if channel:
-        stmt = stmt.where(Telemetry.channel == channel)
+    if signal_id:
+        stmt = stmt.where(Telemetry.signal_id == signal_id)
     return stmt.order_by(desc(Telemetry.observed_at)).limit(1000)
 
 
@@ -41,7 +41,7 @@ def _template_payload(template: DeviceTemplateRecord, dashboard: Dashboard) -> d
         "board": template.board,
         "description": template.description,
         "revision": template.revision,
-        "datastreams": template.datastreams,
+        "signals": template.signals,
         "notifications": template.notifications,
         "dashboard": {
             "id": dashboard.id,
@@ -97,7 +97,7 @@ def demo_update_template(template_id: str, payload: TemplateStudioUpdate, db: Se
     template.name = payload.name
     template.board = payload.board
     template.description = payload.description
-    template.datastreams = [stream.model_dump(exclude_none=True) for stream in payload.datastreams]
+    template.signals = [stream.model_dump(exclude_none=True) for stream in payload.signals]
     template.notifications = [rule.model_dump(exclude_none=True) for rule in payload.notifications]
     template.revision += 1
     template.updated_at = datetime.now(UTC)
@@ -143,13 +143,13 @@ def demo_send_command(device_id: str, payload: CommandRequest, db: Session = Dep
     if not device or device.tenant_id != DEMO_TENANT_ID or not device.is_active:
         raise HTTPException(status_code=404, detail="Demo device not found")
     try:
-        publish_command(DEMO_TENANT_ID, device_id, payload.channel, payload.value)
+        publish_command(DEMO_TENANT_ID, device_id, payload.signal_id, payload.value)
         status = "published"
     except Exception:
         status = "queued"
-    db.add(CommandLog(tenant_id=DEMO_TENANT_ID, device_id=device_id, channel=payload.channel, value={"raw": payload.value}, status=status))
+    db.add(CommandLog(tenant_id=DEMO_TENANT_ID, device_id=device_id, signal_id=payload.signal_id, value={"raw": payload.value}, status=status))
     db.commit()
-    return build_demo_command_response(tenant_id=DEMO_TENANT_ID, device_id=device_id, channel=payload.channel, value=payload.value, status=status)
+    return build_demo_command_response(tenant_id=DEMO_TENANT_ID, device_id=device_id, signal_id=payload.signal_id, value=payload.value, status=status)
 
 
 @router.get("/devices/{device_id}/command-logs")
@@ -167,7 +167,7 @@ def demo_command_logs(device_id: str, db: Session = Depends(get_db)):
         {
             "id": item.id,
             "device_id": item.device_id,
-            "channel": item.channel,
+            "signal_id": item.signal_id,
             "value": item.value.get("raw", item.value) if isinstance(item.value, dict) else item.value,
             "status": item.status,
             "created_at": item.created_at,
@@ -176,18 +176,18 @@ def demo_command_logs(device_id: str, db: Session = Depends(get_db)):
     ]
 
 @router.get("/devices/{device_id}/history")
-def demo_device_history(device_id: str, channel: str | None = None, db: Session = Depends(get_db)):
+def demo_device_history(device_id: str, signal_id: str | None = None, db: Session = Depends(get_db)):
     _demo_device_or_404(db, device_id)
-    records = db.scalars(_demo_history_query(device_id, channel)).all()
+    records = db.scalars(_demo_history_query(device_id, signal_id)).all()
     return [history_row_payload(record) for record in records]
 
 
 @router.get("/devices/{device_id}/history.csv")
-def demo_device_history_csv(device_id: str, channel: str | None = None, db: Session = Depends(get_db)):
+def demo_device_history_csv(device_id: str, signal_id: str | None = None, db: Session = Depends(get_db)):
     device = _demo_device_or_404(db, device_id)
-    records = db.scalars(_demo_history_query(device_id, channel)).all()
+    records = db.scalars(_demo_history_query(device_id, signal_id)).all()
     csv_body = build_history_csv(records)
-    filename = f"spark-iot-{device.id}-{channel or 'all'}-history.csv"
+    filename = f"spark-iot-{device.id}-{signal_id or 'all'}-history.csv"
     return Response(
         content=csv_body,
         media_type="text/csv; charset=utf-8",

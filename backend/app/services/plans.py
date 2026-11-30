@@ -1,9 +1,10 @@
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.models.domain import Device, Project, Tenant, User
+from app.models.domain import Device, DeviceTemplateRecord, MonthlyTelemetryUsage, Project, Schedule, Tenant, User
 
 
 @dataclass(frozen=True)
@@ -29,13 +30,13 @@ PLAN_CATALOG: dict[str, PlanDefinition] = {
         name="Free",
         monthly_price_rm=0,
         max_users=1,
-        max_devices=1,
+        max_devices=5,
         max_projects=1,
-        message_quota_monthly=40_000,
-        automation_limit=0,
+        message_quota_monthly=200_000,
+        automation_limit=5,
         max_widgets=10,
         retention_days=7,
-        features=("1 project", "1 device", "40,000 messages/month", "7-day data retention", "Core widgets", "Web dashboard", "Mobile dashboard", "Hesh IoT branding"),
+        features=("1 project", "5 devices", "200,000 messages/month", "5 automations", "7-day data retention", "Core widgets", "Web dashboard", "Mobile dashboard", "HeshIoT branding"),
         widget_groups=("Core widgets",),
         support="Community support",
     ),
@@ -124,6 +125,36 @@ def tenant_plan(db: Session, tenant_id: str) -> PlanDefinition:
     return get_plan(tenant.plan_code if tenant else None)
 
 
+def assert_automation_capacity(db: Session, tenant_id: str, added: int, replacing_project_id: str | None = None) -> None:
+    if added <= 0 and replacing_project_id is None:
+        return
+    # Serialize schedule creation and template saves for the same workspace.
+    db.execute(update(Tenant).where(Tenant.id == tenant_id).values(plan_code=Tenant.plan_code))
+    plan = tenant_plan(db, tenant_id)
+    if plan.automation_limit is None:
+        return
+    scheduled = db.scalar(select(func.count()).select_from(Schedule).join(Project, Project.id == Schedule.project_id).join(Device, Device.id == Schedule.device_id).where(Schedule.tenant_id == tenant_id, Schedule.is_active, Project.is_active, Device.is_active)) or 0
+    templates = db.execute(select(DeviceTemplateRecord.project_id, DeviceTemplateRecord.notifications).join(Project, Project.id == DeviceTemplateRecord.project_id).where(DeviceTemplateRecord.tenant_id == tenant_id, Project.is_active)).all()
+    current = sum(len(rules or []) for _, rules in templates)
+    replaced = sum(len(rules or []) for project_id, rules in templates if project_id == replacing_project_id)
+    if added > replaced and scheduled + current - replaced + added > plan.automation_limit:
+        raise PlanLimitError("plan_automation_limit", f"{plan.name} allows {plan.automation_limit} active alerts and schedules combined")
+
+
+def reserve_telemetry_message(db: Session, tenant_id: str) -> None:
+    plan = tenant_plan(db, tenant_id)
+    if plan.message_quota_monthly is None:
+        return
+    month = datetime.now(UTC).strftime("%Y-%m")
+    counter = db.get(MonthlyTelemetryUsage, (tenant_id, month))
+    if counter is None:
+        counter = MonthlyTelemetryUsage(tenant_id=tenant_id, month=month, accepted=0)
+        db.add(counter)
+    if counter.accepted >= plan.message_quota_monthly:
+        raise PlanLimitError("plan_message_limit", f"{plan.name} monthly telemetry limit reached")
+    counter.accepted += 1
+
+
 def usage(db: Session, tenant_id: str) -> dict[str, object]:
     plan = tenant_plan(db, tenant_id)
     users = db.scalar(select(func.count()).select_from(User).where(User.tenant_id == tenant_id, User.is_active)) or 0
@@ -156,6 +187,7 @@ def assert_can_create_project(db: Session, tenant_id: str) -> None:
 
 
 def assert_can_create_device(db: Session, tenant_id: str) -> None:
+    db.execute(update(Tenant).where(Tenant.id == tenant_id).values(plan_code=Tenant.plan_code))
     data = usage(db, tenant_id)
     if data["devices"] >= data["max_devices"]:
         raise PlanLimitError("plan_device_limit", f"{data['plan_name']} plan allows {data['max_devices']} active devices")

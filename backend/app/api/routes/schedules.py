@@ -6,6 +6,7 @@ from app.api.deps import current_user
 from app.core.database import get_db
 from app.models.domain import Device, Project, Schedule, User
 from app.schemas.api import ScheduleCreate, ScheduleResponse, StatusResponse
+from app.services.plans import PlanLimitError, assert_automation_capacity
 from app.services.schedules import unwrap_command_value
 
 router = APIRouter(prefix="/schedules", tags=["schedules"])
@@ -16,7 +17,7 @@ def _schedule_response(schedule: Schedule) -> ScheduleResponse:
         id=schedule.id,
         project_id=schedule.project_id,
         device_id=schedule.device_id,
-        channel=schedule.channel,
+        signal_id=schedule.signal_id,
         value=unwrap_command_value(schedule.command_value),
         time_of_day=schedule.time_of_day,
         recurrence=schedule.recurrence,
@@ -39,11 +40,15 @@ def create_schedule(payload: ScheduleCreate, user: User = Depends(current_user),
     device = db.get(Device, payload.device_id)
     if not device or device.tenant_id != user.tenant_id or device.project_id != project.id or not device.is_active:
         raise HTTPException(status_code=404, detail="Device not found")
+    try:
+        assert_automation_capacity(db, user.tenant_id, int(payload.is_active))
+    except PlanLimitError as exc:
+        raise HTTPException(status_code=409, detail={"code": exc.code, "message": str(exc)}) from exc
     schedule = Schedule(
         tenant_id=user.tenant_id,
         project_id=project.id,
         device_id=device.id,
-        channel=payload.channel,
+        signal_id=payload.signal_id,
         command_value={"raw": payload.value},
         timezone=payload.timezone,
         time_of_day=payload.time_of_day,

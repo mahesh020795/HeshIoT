@@ -9,6 +9,7 @@ import paho.mqtt.client as mqtt
 
 from app.core.config import Settings, get_settings
 from app.core.database import SessionLocal
+from app.core.security import verify_secret
 from app.models.domain import CommandLog, Device
 from app.schemas.api import TelemetryIngestRequest
 from app.services.mqtt import parse_topic
@@ -48,7 +49,7 @@ def build_ingest_request(topic_parts: dict[str, str], payload: bytes) -> Telemet
     return TelemetryIngestRequest(
         device_id=topic_parts["device_id"],
         token=str(body["token"]),
-        channel=topic_parts["channel"],
+        signal_id=topic_parts["signal_id"],
         value=body["value"],
         unit=body.get("unit"),
         ts=body.get("ts"),
@@ -69,7 +70,7 @@ def build_ack_log_payload(topic_parts: dict[str, str], payload: bytes) -> dict[s
     return {
         "tenant_id": topic_parts["tenant_id"],
         "device_id": topic_parts["device_id"],
-        "channel": topic_parts["channel"],
+        "signal_id": topic_parts["signal_id"],
         "status": "ack",
         "value": body,
     }
@@ -81,7 +82,7 @@ def telemetry_event_payload(record: Any) -> dict[str, Any]:
         "id": record.id,
         "project_id": record.project_id,
         "device_id": record.device_id,
-        "channel": record.channel,
+        "signal_id": record.signal_id,
         "value": value,
         "unit": record.unit,
         "observed_at": record.observed_at,
@@ -157,6 +158,20 @@ class MqttIngestionBridge:
             device = db.get(Device, log_payload["device_id"])
             if not device or device.tenant_id != log_payload["tenant_id"] or not device.is_active:
                 raise ValueError("ACK device is not active in this tenant")
+            body = log_payload["value"]
+            if "command_id" in body:
+                command_id = body["command_id"]
+                token = body.pop("token", None)
+                command = db.get(CommandLog, command_id) if isinstance(command_id, str) and len(command_id) == 32 else None
+                if (not command or command.status not in {"publishing", "published"}
+                    or command.tenant_id != device.tenant_id or command.device_id != device.id
+                    or command.signal_id != log_payload["signal_id"] or body.get("status") != "ok"
+                    or "value" not in body or type(body["value"]) != type(command.value.get("raw"))
+                    or body["value"] != command.value.get("raw")
+                    or not isinstance(token, str) or not verify_secret(token, device.secret_hash)):
+                    raise ValueError("Tracked ACK does not match an authenticated outstanding command")
+            else:
+                body.pop("token", None)
             record = CommandLog(**log_payload)
             db.add(record)
             db.commit()
@@ -165,7 +180,7 @@ class MqttIngestionBridge:
                 "id": record.id,
                 "tenant_id": record.tenant_id,
                 "device_id": record.device_id,
-                "channel": record.channel,
+                "signal_id": record.signal_id,
                 "value": record.value,
                 "status": record.status,
                 "created_at": record.created_at,

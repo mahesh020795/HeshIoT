@@ -19,7 +19,7 @@ const demoSchedules: ScheduleItem[] = [
     id: "demo-irrigation-morning",
     project_id: "project-irrigation",
     device_id: "device-irrigation",
-    channel: "V3",
+    signal_id: "S3",
     value: true,
     time_of_day: "06:00",
     recurrence: "mon,wed,fri",
@@ -30,7 +30,7 @@ const demoSchedules: ScheduleItem[] = [
     id: "demo-irrigation-evening-off",
     project_id: "project-irrigation",
     device_id: "device-irrigation",
-    channel: "V3",
+    signal_id: "S3",
     value: false,
     time_of_day: "18:30",
     recurrence: "daily",
@@ -69,11 +69,11 @@ function getTimezoneOptions() {
 export function SchedulesPage({ accountMode, projects, devices, schedules, selectedProjectId, onCreateSchedule, onDeleteSchedule }: Props) {
   const firstProject = projects.find((project) => project.id === selectedProjectId) ?? projects[0];
   const availableDevices = devices.filter((device) => !firstProject || device.project_id === firstProject.id);
-  const firstDevice = availableDevices[0] ?? devices[0];
+  const firstDevice = availableDevices[0];
   const visibleSchedules = accountMode ? schedules : demoSchedules;
   const [localDemoSchedules, setLocalDemoSchedules] = useState<ScheduleItem[]>(demoSchedules);
   const [deviceId, setDeviceId] = useState(firstDevice?.id ?? "");
-  const [channel, setChannel] = useState("V3");
+  const [signal_id, setChannel] = useState("S3");
   const [commandValue, setCommandValue] = useState("true");
   const [timeOfDay, setTimeOfDay] = useState("06:00");
   const [recurrence, setRecurrence] = useState("mon,wed,fri");
@@ -81,15 +81,16 @@ export function SchedulesPage({ accountMode, projects, devices, schedules, selec
   const [createState, setCreateState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [deleteScheduleDraft, setDeleteScheduleDraft] = useState<ScheduleItem | null>(null);
 
-  const currentDevice = devices.find((device) => device.id === deviceId) ?? firstDevice;
+  const currentDevice = availableDevices.find((device) => device.id === deviceId) ?? firstDevice;
   const currentProject = projects.find((project) => project.id === currentDevice?.project_id) ?? firstProject;
-  const renderedSchedules = accountMode ? visibleSchedules : localDemoSchedules;
+  const renderedSchedules = (accountMode ? visibleSchedules : localDemoSchedules).filter((schedule) => !firstProject || schedule.project_id === firstProject.id);
 
   async function handleCreate() {
+    if (!currentDevice) return;
     const nextSchedule: ScheduleCreate = {
       project_id: currentProject?.id ?? selectedProjectId,
       device_id: currentDevice?.id ?? deviceId,
-      channel: channel.trim() || "V3",
+      signal_id: signal_id.trim() || "S3",
       value: parseCommandValue(commandValue),
       time_of_day: timeOfDay,
       recurrence,
@@ -129,22 +130,22 @@ export function SchedulesPage({ accountMode, projects, devices, schedules, selec
             <CalendarClock size={18} />
             <h2>Create board timer</h2>
           </div>
-          <p>Pick the device, virtual pin, command value, day pattern and local time. The worker publishes the command to the device topic when due.</p>
+          <p>Choose a device, what it should do, and when to send the command. Check the time zone before saving.</p>
           <div className="schedule-form-grid premium-schedule-form-grid">
             <label className="premium-schedule-field">
               <span className="schedule-field-icon"><Cpu size={16} /></span>
               <span className="schedule-field-copy"><small>Device</small></span>
               <SparkSelect
                 ariaLabel="Device"
-                value={deviceId}
+                value={currentDevice?.id ?? ""}
                 onChange={setDeviceId}
-                options={(availableDevices.length ? availableDevices : devices).map((device) => ({ value: device.id, label: device.name, hint: device.board }))}
+                options={availableDevices.map((device) => ({ value: device.id, label: device.name, hint: device.board }))}
               />
             </label>
             <label className="premium-schedule-field">
               <span className="schedule-field-icon"><Hash size={16} /></span>
-              <span className="schedule-field-copy"><small>Virtual pin</small></span>
-              <input aria-label="Virtual pin" value={channel} onChange={(event) => setChannel(event.target.value.toUpperCase())} />
+              <span className="schedule-field-copy"><small>Command signal</small></span>
+              <input aria-label="Command signal" value={signal_id} onChange={(event) => setChannel(event.target.value.toUpperCase())} />
             </label>
             <label className="premium-schedule-field">
               <span className="schedule-field-icon"><ToggleLeft size={16} /></span>
@@ -190,9 +191,9 @@ export function SchedulesPage({ accountMode, projects, devices, schedules, selec
           </div>
           <div className="schedule-topic-preview">
             <span>Command topic</span>
-            <code>{(currentDevice?.command_topic ?? "spark/v1/demo-tenant/device-irrigation/command/{channel}").replace("{channel}", channel || "V3")}</code>
+            <code>{(currentDevice?.command_topic ?? "spark/v1/demo-tenant/device-irrigation/command/{signal_id}").replace("{signal_id}", signal_id || "S3")}</code>
           </div>
-          <button className="primary schedule-create-button" type="button" onClick={handleCreate} disabled={createState === "saving"}>
+          <button className="primary schedule-create-button" type="button" onClick={handleCreate} disabled={!currentDevice || createState === "saving"}>
             <Repeat2 size={16} />
             {accountMode ? "Create live schedule" : "Add demo schedule"}
           </button>
@@ -249,11 +250,11 @@ function ScheduleCard({ schedule, project, device, onDelete }: { schedule: Sched
         <span>{schedule.recurrence}</span>
       </div>
       <div className="schedule-command-row">
-        <span><small>Pin</small><strong>{schedule.channel}</strong></span>
+        <span><small>Command signal</small><strong>{schedule.signal_id}</strong></span>
         <span><small>Value</small><strong>{String(schedule.value)}</strong></span>
         <span><small>Timezone</small><strong>{schedule.timezone}</strong></span>
       </div>
-      <code>{(device?.command_topic ?? "spark/v1/demo-tenant/device/command/{channel}").replace("{channel}", schedule.channel)}</code>
+      <code>{(device?.command_topic ?? "spark/v1/demo-tenant/device/command/{signal_id}").replace("{signal_id}", schedule.signal_id)}</code>
       <button className="entity-delete-button schedule-delete-button" type="button" aria-label={`Delete schedule ${scheduleTitle(schedule, project)}`} onClick={onDelete}>
         <Trash2 size={16} />Delete schedule
       </button>
@@ -266,7 +267,7 @@ function scheduleTitle(schedule: ScheduleItem, project?: Project) {
   if (schedule.id === "demo-irrigation-morning") return "Irrigation morning run";
   if (schedule.id === "demo-irrigation-evening-off") return "Irrigation evening stop";
   const base = project?.name ?? "Device";
-  const noun = schedule.channel === "V4" ? "fan" : schedule.channel === "V3" ? "pump" : "timer";
+  const noun = schedule.signal_id === "S4" ? "fan" : schedule.signal_id === "S3" ? "pump" : "timer";
   return `${base} ${noun}`;
 }
 

@@ -24,6 +24,7 @@ def create_notification(payload: NotificationCreate, user: User = Depends(curren
     db.commit()
     db.refresh(notification)
     deliver_notification_pushes(db, notification)
+    db.commit()
     return notification
 
 

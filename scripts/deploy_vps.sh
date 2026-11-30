@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/spark-iot}"
-REPO_URL="${REPO_URL:-https://github.com/mahesh020795/sparkiot.git}"
+REPO_URL="${REPO_URL:-https://github.com/mahesh020795/HeshIoT.git}"
 BRANCH="${BRANCH:-main}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/spark-iot-backups}"
 COMPOSE_FILES="${COMPOSE_FILES:-"-f docker-compose.yml -f docker-compose.prod.yml"}"

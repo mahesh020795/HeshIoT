@@ -1,20 +1,22 @@
-# Hesh IoT MVP
+# HeshIoT MVP
 
-Hesh IoT is a Rectronx IoT SaaS platform for students, makers, educators, operators, and growing businesses. The web-first build opens directly to a guided demo dashboard so customers can understand the board-to-cloud control experience before creating an account.
+HeshIoT is a Rectronx IoT SaaS platform for students, makers, educators, operators, and growing businesses. The web-first build opens directly to a guided demo dashboard so customers can understand the board-to-cloud control experience before creating an account.
 
 The repository also includes the FastAPI modular monolith, PostgreSQL, Valkey, Mosquitto MQTT, WebSocket realtime foundation, seed data, MQTT ingestion bridge, persisted Template Studio data, and the installable `SparkIoT` Arduino IDE library for real ESP32/ESP8266 testing plus Arduino `Client` adapter boards such as Ethernet and WiFiNINA.
 
 ## Product name and compatibility
 
-**Hesh IoT** is the customer-facing product and brand. **`SparkIoT`** remains the device-library and API compatibility name in this release, so existing firmware, credentials, topics, integrations, and stored data continue to work unchanged. In particular, keep the Arduino class/header `SparkIoT`, MQTT namespace `spark/v1`, `SPARK_*` firmware constants, API routes, environment keys, database identifiers, repository paths, and firmware example filenames exactly as documented below.
+**HeshIoT** is the customer-facing brand. The Arduino class/header remains `SparkIoT` and MQTT keeps the `spark/v1` namespace. Numbered addresses use `S0`, `S1`, etc.; use the [Signal cutover](docs/signal-cutover.md) when upgrading existing integrations or boards.
 
-## Official Hesh IoT account model
+The [product and engineering handbook](docs/handbook/README.md) is the maintained reference for design tokens, screens, widgets, verification, and release operations.
 
-Hesh IoT uses a clean SaaS plan ladder. During the current MVP/test phase, new signups default to **Pro** so Rectronx can test real boards, email verification, projects, templates and device provisioning without billing friction.
+## Official HeshIoT account model
+
+New signups start on **Free**. Existing accounts keep their assigned plan. Telemetry quotas count accepted readings in a UTC calendar month; retries with a matching stored message ID and dashboard commands do not use another reading. Alert rules and active schedules share one automation allowance.
 
 | Plan | Price | Best for | Limits |
 | --- | ---: | --- | --- |
-| Free | RM0/month | Learning, prototyping and personal IoT projects | 1 user, 1 project, 1 device, 40,000 messages/month, 7-day history, no automation |
+| Free | RM0/month | Learning, prototyping and personal IoT projects | 1 user, 1 project, 5 devices, 200,000 accepted readings/month, 7-day history, 5 active alerts and schedules combined |
 | Plus | RM25/month | Complete student/customer IoT projects | 1 user, 3 projects, 3 devices, 1,000,000 messages/month, 30-day history, 5 automations |
 | Pro | RM49/month | Developers, freelancers and growing businesses | 1 user, 10 projects, 10 devices, 10,000,000 messages/month, 90-day history, 20 automations |
 | Max | RM99/month | Commercial deployments and small teams | 10 users, 30 projects, 30 devices, 50,000,000 messages/month, 365-day history, 100 automations |
@@ -39,9 +41,9 @@ Open:
 The frontend currently starts without login and shows the Smart Irrigation dashboard first.
 The Docker frontend image serves the built React app with Nginx. Vite dev server is not used in the production Compose stack.
 
-## Hesh IoT MCP server
+## HeshIoT MCP server
 
-Hesh IoT exposes a tenant-scoped MCP-compatible JSON-RPC endpoint at `/api/v1/mcp`.
+HeshIoT exposes a tenant-scoped MCP-compatible JSON-RPC endpoint at `/api/v1/mcp`.
 AI clients authenticate with the same user access token used by the web API:
 
 ```http
@@ -75,22 +77,22 @@ ESP32 irrigation token: spk_dev_irrigation_demo_9f3a
 
 ## SaaS Authentication
 
-Hesh IoT includes production-shaped SaaS auth surfaces:
+HeshIoT includes production-shaped SaaS auth surfaces:
 
 - Existing account login
-- Pro workspace signup
+- Free workspace signup
 - Password reset request
 - Password reset confirmation
 
 Password reset tokens are stored only as SHA-256 hashes and expire after 30 minutes. Confirming a reset updates the Argon2 password hash and revokes the user's existing refresh tokens so old sessions are signed out.
 
-Hesh IoT is Resend-ready for real verification and reset emails. For the current Rectronx test domain, put the Resend API key only in the VPS `.env` file, never in Git:
+HeshIoT is Resend-ready for real verification and reset emails. For the current Rectronx test domain, put the Resend API key only in the VPS `.env` file, never in Git:
 
 ```env
 ENVIRONMENT=production
 APP_PUBLIC_URL=http://iot.rectronx.com
 RESEND_API_KEY=re_your_resend_key
-SMTP_FROM_EMAIL=Hesh IoT <no-reply@rectronx.com>
+SMTP_FROM_EMAIL=HeshIoT <no-reply@rectronx.com>
 EXPOSE_DEV_EMAIL_TOKENS=false
 ```
 
@@ -103,7 +105,7 @@ SMTP_HOST=smtp.your-provider.com
 SMTP_PORT=587
 SMTP_USERNAME=your-smtp-user
 SMTP_PASSWORD=your-smtp-password
-SMTP_FROM_EMAIL=Hesh IoT <no-reply@rectronx.com>
+SMTP_FROM_EMAIL=HeshIoT <no-reply@rectronx.com>
 SMTP_USE_TLS=true
 ```
 
@@ -111,11 +113,11 @@ For local development only, `EXPOSE_DEV_EMAIL_TOKENS=true` allows `/api/v1/auth/
 
 ### First-login SaaS onboarding
 
-New accounts start in a guided Pro workspace. Hesh IoT creates the tenant, owner user, Pro plan and onboarding state, but it does not create a real template, project, device or dashboard until the user starts setup.
+New accounts start in a guided Free workspace. HeshIoT creates the tenant, owner user and onboarding state, but it does not create a template, project, device or dashboard until the user starts setup.
 
-The demo dashboard remains available from the Pro Workspace as a clearly labelled preview using simulated telemetry. It is separate from customer-owned tenant data.
+The demo dashboard remains available from the workspace as a clearly labelled preview using simulated telemetry. It is separate from customer-owned tenant data.
 
-Signed-in dashboard input widgets publish commands and are also persisted as latest telemetry for the same device and virtual pin. That means time-only and schedule widgets survive refresh and can be restored on another browser session through `/api/v1/telemetry/projects/{project_id}/latest`.
+Signed-in dashboard input widgets publish commands and are also persisted as latest telemetry for the same device and signal ID. That means time-only and schedule widgets survive refresh and can be restored on another browser session through `/api/v1/telemetry/projects/{project_id}/latest`.
 
 ## Publish Demo Telemetry
 
@@ -124,21 +126,21 @@ HTTP:
 ```bash
 curl -X POST http://localhost:8000/api/v1/telemetry/ingest \
   -H "Content-Type: application/json" \
-  -d "{\"device_id\":\"device-irrigation\",\"token\":\"spk_dev_irrigation_demo_9f3a\",\"channel\":\"V0\",\"value\":31.5,\"unit\":\"C\"}"
+  -d "{\"device_id\":\"device-irrigation\",\"token\":\"spk_dev_irrigation_demo_9f3a\",\"channel\":\"S0\",\"value\":31.5,\"unit\":\"C\"}"
 ```
 
 MQTT:
 
 ```bash
-mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/telemetry/V0 -m "{\"token\":\"spk_dev_irrigation_demo_9f3a\",\"value\":31.8,\"unit\":\"C\",\"message_id\":\"pc-test-1\"}"
+mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/telemetry/S0 -m "{\"token\":\"spk_dev_irrigation_demo_9f3a\",\"value\":31.8,\"unit\":\"C\",\"message_id\":\"pc-test-1\"}"
 ```
 
 MQTT topic shape:
 
 ```text
-spark/v1/{tenant_id}/{device_id}/telemetry/{channel}
-spark/v1/{tenant_id}/{device_id}/command/{channel}
-spark/v1/{tenant_id}/{device_id}/ack/{channel}
+spark/v1/{tenant_id}/{device_id}/telemetry/{signal_id}
+spark/v1/{tenant_id}/{device_id}/command/{signal_id}
+spark/v1/{tenant_id}/{device_id}/ack/{signal_id}
 spark/v1/{tenant_id}/{device_id}/status
 ```
 
@@ -157,12 +159,12 @@ Signed-in customer workspaces use real tenant-scoped template routes:
 - `GET /api/v1/templates/{template_id}`
 - `PUT /api/v1/templates/{template_id}`
 
-The recommended account flow is now `Template -> Project -> Datastreams -> Device -> Code -> Board Test -> Live Dashboard`. Create a reusable template first, create a project from that template, configure datastreams/dashboard/notifications in Template Studio, then provision the physical board. Saved data includes template name, board, description, virtual pins/datastreams, notification rules, and dashboard widget layout/config. The API uses optimistic `revision` checks so stale browser tabs cannot silently overwrite newer template changes.
+The recommended account flow is now `Template -> Project -> Signals -> Device -> Code -> Board Test -> Live Dashboard`. Create a reusable template first, create a project from that template, configure signals, the dashboard, and notifications in Template Studio, then provision the physical board. Saved data includes template name, board, description, signals, notification rules, and dashboard widget layout/config. The API uses optimistic `revision` checks so stale browser tabs cannot silently overwrite newer template changes.
 
 
 ## Data History and CSV Export
 
-The Data History page now works in the no-login demo flow. It shows recent telemetry for the selected device, filters by datastream/channel, and exports CSV from:
+The Data History page now works in the no-login demo flow. It shows recent telemetry for the selected device, filters by signal ID, and exports CSV from:
 
 ```text
 GET /api/v1/demo/devices/{device_id}/history
@@ -181,7 +183,7 @@ The account CSV route verifies the device belongs to the authenticated tenant be
 Example:
 
 ```bash
-curl "http://localhost:8000/api/v1/demo/devices/device-irrigation/history.csv?channel=V0" -o irrigation-v0-history.csv
+curl "http://localhost:8000/api/v1/demo/devices/device-irrigation/history.csv?signal_id=S0" -o irrigation-v0-history.csv
 ```
 
 ## Test With ESP32 / NodeMCU ESP8266 / Arduino Client Boards
@@ -192,13 +194,13 @@ Open `Templates -> Code` in the web app to generate a board-specific Arduino IDE
 #include <SparkIoT.h>
 
 SparkIoT.begin(WIFI_SSID, WIFI_PASSWORD, BROKER_HOST, BROKER_PORT, SPARK_TENANT_ID, SPARK_DEVICE_ID, SPARK_DEVICE_TOKEN);
-SparkIoT.virtualWrite("V0", 29.4, "C");
-SparkIoT.onCommand("V3", onPumpCommand);
-SparkIoT.ack("V3", true, "Pump command applied");
+SparkIoT.writeSignal("S0", 29.4, "C");
+SparkIoT.onCommand("S3", onPumpCommand);
+SparkIoT.ack("S3", true, "Pump command applied");
 SparkIoT.publishStatus("online");
 ```
 
-For Ethernet, WiFiNINA, WiFiS3, MKR GSM/NB, and similar boards, connect the network first and pass the board's `Client` object into the Hesh IoT `SparkIoT` device library:
+For Ethernet, WiFiNINA, WiFiS3, MKR GSM/NB, and similar boards, connect the network first and pass the board's `Client` object into the HeshIoT `SparkIoT` device library:
 
 ```cpp
 EthernetClient networkClient;
@@ -231,7 +233,7 @@ Included examples:
 
 Before uploading, replace WiFi credentials and set `BROKER_HOST` to your PC/Laptop LAN IP address, not `127.0.0.1`. For the current Rectronx MQTT subdomain test, use `mqtt.rectronx.com`.
 
-For authenticated customer workspaces, open `Templates` first and create the reusable board model. Then create a `Project` from that template, configure its virtual pins/datastreams, and open `Devices` to provision the physical board. Copy the one-time token immediately into the Arduino sketch or Code tab output. To replace a lost/shared credential later, click `Regenerate token`. Hesh IoT stores only token hashes, so raw tokens are hidden again after refresh and old board credentials stop working after rotation.
+For authenticated customer workspaces, open `Templates` first and create the reusable board model. Then create a `Project` from that template, configure its signals, and open `Devices` to provision the physical board. Copy the one-time token immediately into the Arduino sketch or Code tab output. To replace a lost/shared credential later, click `Regenerate token`. HeshIoT stores only token hashes, so raw tokens are hidden again after refresh and old board credentials stop working after rotation.
 
 See:
 
@@ -255,7 +257,7 @@ VAPID_PUBLIC_KEY=your-public-vapid-key
 VAPID_SUBJECT=mailto:admin@yourdomain.com
 ```
 
-Without VAPID keys, Hesh IoT still creates in-app notifications and alert history, but skips browser push delivery safely.
+Without VAPID keys, HeshIoT still creates in-app notifications and alert history, but skips browser push delivery safely.
 
 After signing in, open `Settings -> Browser push` and click `Enable browser push` to register the browser service worker and save the subscription to `/api/v1/notifications/push-subscriptions`.
 
@@ -284,9 +286,9 @@ The repository includes:
 Push code to GitHub:
 
 ```bash
-git remote add origin https://github.com/mahesh020795/sparkiot.git
+git remote add origin https://github.com/mahesh020795/HeshIoT.git
 git add .
-git commit -m "Initial Hesh IoT MVP"
+git commit -m "Initial HeshIoT MVP"
 git branch -M main
 git push -u origin main
 ```
@@ -294,7 +296,7 @@ git push -u origin main
 On the VPS, first-time setup:
 
 ```bash
-git clone https://github.com/mahesh020795/sparkiot.git ~/spark-iot
+git clone https://github.com/mahesh020795/HeshIoT.git ~/spark-iot
 cd ~/spark-iot
 cp .env.example .env
 nano .env

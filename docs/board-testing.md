@@ -1,8 +1,8 @@
-# Hesh IoT Board Testing Guide
+# HeshIoT Board Testing Guide
 
-Use this guide to test Hesh IoT with a real ESP32 or NodeMCU ESP8266 on your local WiFi.
+Use this guide to test HeshIoT with a real ESP32 or NodeMCU ESP8266 on your local WiFi.
 
-## 1. Start Hesh IoT locally
+## 1. Start HeshIoT locally
 
 ```bash
 cp .env.example .env
@@ -23,13 +23,13 @@ http://YOUR_VPS_IP
 http://YOUR_VPS_IP:5173
 ```
 
-Then open the `Board Test` tab. It shows the MQTT broker host, port, tenant ID, device ID, device token, telemetry topic, command topic, and latest received virtual pin values.
+Then open the `Board Test` tab. It shows the MQTT broker host, port, tenant ID, device ID, device token, telemetry topic, command topic, and latest received signal values.
 
 For signed-in account testing, use the real customer setup flow:
 
 1. Open `Projects` and create/select the workspace.
 2. Open `Templates`, click `Create template`, select the project, board and starter preset, then save it.
-3. Open the template studio to adjust virtual pins, dashboard widgets, notifications and generated code.
+3. Open the template studio to configure signals, dashboard widgets, notifications and generated code.
 4. Open `Devices` and use `Provision device` to create a real board credential for that project.
 5. Copy the token as soon as it appears and update your Arduino sketch.
 
@@ -89,7 +89,7 @@ Install:
 
 ## 4. Use the generated Code tab
 
-In Hesh IoT:
+In HeshIoT:
 
 1. Open `Templates`.
 2. In account mode, create a template first if the project does not have one yet.
@@ -103,7 +103,7 @@ In Hesh IoT:
    - `ROTATE_TOKEN_TO_REVEAL_ONCE` if the selected account device token is hidden
 7. Upload to the board.
 
-The generated sketch includes command acknowledgement support for boolean virtual pins. When a dashboard switch sends a command, the board echoes the updated telemetry value and publishes an ACK packet back to Hesh IoT so the `Board Test` command monitor can prove the full loop.
+The generated sketch includes command acknowledgement support for boolean signals. When a dashboard switch sends a command, the board echoes the updated telemetry value and publishes an ACK packet back to HeshIoT so the `Board Test` command monitor can prove the full loop.
 
 For complete library install and API details, see `docs/arduino-library.md`.
 
@@ -133,11 +133,11 @@ spk_dev_irrigation_demo_9f3a
 Telemetry topics:
 
 ```text
-spark/v1/demo-tenant/device-irrigation/telemetry/V0
-spark/v1/demo-tenant/device-irrigation/telemetry/V1
-spark/v1/demo-tenant/device-irrigation/telemetry/V2
-spark/v1/demo-tenant/device-irrigation/telemetry/V3
-spark/v1/demo-tenant/device-irrigation/telemetry/V5
+spark/v1/demo-tenant/device-irrigation/telemetry/S0
+spark/v1/demo-tenant/device-irrigation/telemetry/S1
+spark/v1/demo-tenant/device-irrigation/telemetry/S2
+spark/v1/demo-tenant/device-irrigation/telemetry/S3
+spark/v1/demo-tenant/device-irrigation/telemetry/S5
 ```
 
 Command topic:
@@ -149,7 +149,7 @@ spark/v1/demo-tenant/device-irrigation/command/#
 ACK topic:
 
 ```text
-spark/v1/demo-tenant/device-irrigation/ack/V3
+spark/v1/demo-tenant/device-irrigation/ack/S3
 ```
 
 ### NodeMCU ESP8266 Smart Home
@@ -176,9 +176,9 @@ spk_dev_home_demo_2c8b
 Telemetry topics:
 
 ```text
-spark/v1/demo-tenant/device-home/telemetry/V0
-spark/v1/demo-tenant/device-home/telemetry/V1
-spark/v1/demo-tenant/device-home/telemetry/V2
+spark/v1/demo-tenant/device-home/telemetry/S0
+spark/v1/demo-tenant/device-home/telemetry/S1
+spark/v1/demo-tenant/device-home/telemetry/S2
 ```
 
 Command topic:
@@ -190,7 +190,7 @@ spark/v1/demo-tenant/device-home/command/#
 ACK topic:
 
 ```text
-spark/v1/demo-tenant/device-home/ack/V0
+spark/v1/demo-tenant/device-home/ack/S0
 ```
 
 ## 6. Manual MQTT telemetry test from PC
@@ -198,7 +198,7 @@ spark/v1/demo-tenant/device-home/ack/V0
 If you install Mosquitto clients locally, publish telemetry into the same topic shape used by ESP32/ESP8266:
 
 ```bash
-mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/telemetry/V0 -m "{\"token\":\"spk_dev_irrigation_demo_9f3a\",\"value\":31.8,\"unit\":\"C\",\"message_id\":\"pc-test-1\"}"
+mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/telemetry/S0 -m "{\"token\":\"spk_dev_irrigation_demo_9f3a\",\"value\":31.8,\"unit\":\"C\",\"message_id\":\"pc-test-1\"}"
 ```
 
 The backend should accept the message and the dashboard can receive it through the realtime path.
@@ -208,13 +208,13 @@ In the no-login MVP dashboard, widgets poll the demo latest endpoint every few s
 For GPS:
 
 ```bash
-mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/telemetry/V5 -m "{\"token\":\"spk_dev_irrigation_demo_9f3a\",\"value\":{\"lat\":3.139,\"lng\":101.6869,\"speed\":14}}"
+mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/telemetry/S5 -m "{\"token\":\"spk_dev_irrigation_demo_9f3a\",\"value\":{\"lat\":3.139,\"lng\":101.6869,\"speed\":14}}"
 ```
 
 For camera snapshot URL:
 
 ```bash
-mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/telemetry/V6 -m "{\"token\":\"spk_dev_irrigation_demo_9f3a\",\"value\":{\"url\":\"https://placehold.co/640x360?text=ESP32-CAM\"}}"
+mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/telemetry/S6 -m "{\"token\":\"spk_dev_irrigation_demo_9f3a\",\"value\":{\"url\":\"https://placehold.co/640x360?text=ESP32-CAM\"}}"
 ```
 
 ## 7. One-command board loop smoke test
@@ -239,21 +239,21 @@ python scripts/board_loop_smoke.py --api-base http://iot.rectronx.com/api/v1
 
 Use the Nginx-proxied `/api/v1` URL for production-style VPS tests. Direct port `8000` is intentionally not required from the public internet.
 
-The script publishes demo telemetry to `telemetry/V0`, calls the demo command API for `command/V3`, simulates the board ACK to `ack/V3`, then confirms the ACK appears in `/demo/devices/{device_id}/command-logs`.
+The script publishes demo telemetry to `telemetry/S0`, calls the demo command API for `command/S3`, simulates the board ACK to `ack/S3`, then confirms the ACK appears in `/demo/devices/{device_id}/command-logs`.
 
 ## 8. Manual MQTT command test from PC
 
 If you install Mosquitto clients locally, you can test command delivery:
 
 ```bash
-mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/command/V3 -m "{\"value\":true}"
+mosquitto_pub -h 127.0.0.1 -p 1883 -t spark/v1/demo-tenant/device-irrigation/command/S3 -m "{\"value\":true}"
 ```
 
 The board serial monitor should show the command and toggle `LED_BUILTIN`.
 
 ## 9. Dashboard command test
 
-To prove Hesh IoT dashboard controls are publishing MQTT commands, open a terminal on the VPS and subscribe to the command topic:
+To prove HeshIoT dashboard controls are publishing MQTT commands, open a terminal on the VPS and subscribe to the command topic:
 
 ```bash
 docker compose exec mosquitto mosquitto_sub \
@@ -261,7 +261,7 @@ docker compose exec mosquitto mosquitto_sub \
   -t spark/v1/demo-tenant/device-irrigation/command/#
 ```
 
-Then open the Hesh IoT dashboard in your browser and click the Pump Control switch. The terminal should print payloads like:
+Then open the HeshIoT dashboard in your browser and click the Pump Control switch. The terminal should print payloads like:
 
 ```json
 {"value":true}
@@ -276,13 +276,13 @@ The `Board Test` tab also has a `Command monitor`. It should show:
 For ESP32 Smart Irrigation, the pump switch uses:
 
 ```text
-spark/v1/demo-tenant/device-irrigation/command/V3
+spark/v1/demo-tenant/device-irrigation/command/S3
 ```
 
 For NodeMCU ESP8266 Smart Home, the relay switch uses:
 
 ```text
-spark/v1/demo-tenant/device-home/command/V0
+spark/v1/demo-tenant/device-home/command/S0
 ```
 
 ## 10. Manual ACK test from VPS
@@ -292,7 +292,7 @@ If you want to test the ACK monitor without a board, publish this from the VPS:
 ```bash
 docker compose exec mosquitto mosquitto_pub \
   -h localhost \
-  -t spark/v1/demo-tenant/device-irrigation/ack/V3 \
+  -t spark/v1/demo-tenant/device-irrigation/ack/S3 \
   -m '{"status":"ok","value":true,"message":"Manual ACK test"}'
 ```
 

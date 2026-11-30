@@ -14,18 +14,22 @@ bool pumpState = false;
 
 void onPumpCommand(const char* channel, bool value, const char* payload) {
   pumpState = value;
+#ifdef LED_BUILTIN
   digitalWrite(LED_BUILTIN, pumpState ? LOW : HIGH);
-  SparkIoT.virtualWrite("V3", pumpState);
-  SparkIoT.ack("V3", pumpState, "Pump command applied");
+#endif
+  SparkIoT.writeSignal("S3", pumpState);
+  SparkIoT.ack("S3", pumpState, "Pump command applied");
 }
 
 void setup() {
   Serial.begin(115200);
+#ifdef LED_BUILTIN
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, HIGH);
+#endif
 
   SparkIoT.begin(WIFI_SSID, WIFI_PASSWORD, BROKER_HOST, BROKER_PORT, SPARK_TENANT_ID, SPARK_DEVICE_ID, SPARK_DEVICE_TOKEN);
-  SparkIoT.onCommand("V3", onPumpCommand);
+  SparkIoT.onCommand("S3", onPumpCommand);
 }
 
 void loop() {
@@ -33,11 +37,11 @@ void loop() {
 
   if (millis() - lastTelemetryMs > 5000) {
     lastTelemetryMs = millis();
-    SparkIoT.virtualWrite("V0", 29.4, "C");
-    SparkIoT.virtualWrite("V1", 63, "%");
-    SparkIoT.virtualWrite("V2", 71, "%");
-    SparkIoT.setLocation("V5", 3.139, 101.6869, 14, 8);
-    SparkIoT.setCameraUrl("V6", "http://device.local/snapshot.jpg");
-    SparkIoT.virtualWrite("V7", "Boot OK");
+    SparkIoT.writeSignal("S0", 29.4, "C");
+    SparkIoT.writeSignal("S1", 63, "%");
+    SparkIoT.writeSignal("S2", 71, "%");
+    SparkIoT.setLocation("S5", 3.139, 101.6869, 14, 8);
+    SparkIoT.setCameraUrl("S6", "http://device.local/snapshot.jpg");
+    SparkIoT.writeSignal("S7", "Boot OK");
   }
 }

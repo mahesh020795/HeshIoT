@@ -1,4 +1,5 @@
 import type { CommandLogItem, Dashboard, Device, DeviceCreate, DeviceTemplate, DeviceUpdate, LiveBoardTestPayload, NotificationItem, OnboardingState, Project, ProjectCreate, ProjectUpdate, ScheduleCreate, ScheduleItem, StatusResponse, Telemetry, UsageSummary, UserProfile } from "./types";
+import type { TemplateAlertStatus } from "./types";
 
 function defaultApiBase() {
   return "/api/v1";
@@ -67,17 +68,19 @@ export const api = {
   demoTemplate: (templateId: string) => request<DeviceTemplate>(`/demo/templates/${templateId}`),
   saveDemoTemplate: (template: DeviceTemplate) => request<DeviceTemplate>(`/demo/templates/${template.id}`, { method: "PUT", body: JSON.stringify(template) }),
   templates: () => request<DeviceTemplate[]>("/templates"),
+  templateAlertStatus: (templateId: string) => request<TemplateAlertStatus[]>(`/templates/${encodeURIComponent(templateId)}/alert-status`),
   createTemplate: (template: DeviceTemplate) => request<DeviceTemplate>("/templates", { method: "POST", body: JSON.stringify(template) }),
   saveTemplate: (template: DeviceTemplate) => request<DeviceTemplate>(`/templates/${template.id}`, { method: "PUT", body: JSON.stringify(template) }),
   deleteTemplate: (templateId: string) => request<StatusResponse>(`/templates/${templateId}`, { method: "DELETE" }),
-  demoCommand: (deviceId: string, channel: string, value: unknown) => request<{ status: string; topic: string; payload: { value: unknown } }>(`/demo/devices/${deviceId}/commands`, { method: "POST", body: JSON.stringify({ channel, value }) }),
+  demoCommand: (deviceId: string, signal_id: string, value: unknown) => request<{ status: string; topic: string; payload: { value: unknown } }>(`/demo/devices/${deviceId}/commands`, { method: "POST", body: JSON.stringify({ signal_id, value }) }),
   demoCommandLogs: (deviceId: string) => request<CommandLogItem[]>(`/demo/devices/${deviceId}/command-logs`),
   commandLogs: (deviceId: string) => request<CommandLogItem[]>(`/devices/${deviceId}/command-logs`),
-  demoHistory: (deviceId: string, channel?: string) => request<Telemetry[]>(`/demo/devices/${deviceId}/history${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`),
-  demoHistoryCsvUrl: (deviceId: string, channel?: string) => apiUrl(`/demo/devices/${deviceId}/history.csv${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`),
-  history: (deviceId: string, channel?: string) => request<Telemetry[]>(`/telemetry/devices/${deviceId}/history${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`),
-  historyCsvUrl: (deviceId: string, channel?: string) => apiUrl(`/telemetry/devices/${deviceId}/history.csv${channel ? `?channel=${encodeURIComponent(channel)}` : ""}`),
-  command: (deviceId: string, channel: string, value: unknown) => request(`/devices/${deviceId}/commands`, { method: "POST", body: JSON.stringify({ channel, value }) }),
+  demoHistory: (deviceId: string, signal_id?: string) => request<Telemetry[]>(`/demo/devices/${deviceId}/history${signal_id ? `?signal_id=${encodeURIComponent(signal_id)}` : ""}`),
+  demoHistoryCsvUrl: (deviceId: string, signal_id?: string) => apiUrl(`/demo/devices/${deviceId}/history.csv${signal_id ? `?signal_id=${encodeURIComponent(signal_id)}` : ""}`),
+  history: (deviceId: string, signal_id?: string) => request<Telemetry[]>(`/telemetry/devices/${deviceId}/history${signal_id ? `?signal_id=${encodeURIComponent(signal_id)}` : ""}`),
+  historyCsvUrl: (deviceId: string, signal_id?: string) => apiUrl(`/telemetry/devices/${deviceId}/history.csv${signal_id ? `?signal_id=${encodeURIComponent(signal_id)}` : ""}`),
+  command: (deviceId: string, signal_id: string, value: unknown) => request(`/devices/${deviceId}/commands`, { method: "POST", body: JSON.stringify({ signal_id, value }) }),
+  testCommand: (deviceId: string, signal_id: string, value: boolean) => request<{ status: string; command_id?: string }>(`/devices/${deviceId}/commands?track_ack=true`, { method: "POST", body: JSON.stringify({ signal_id, value }) }),
   regenerateDeviceToken: (deviceId: string) => request<Device>(`/devices/${deviceId}/regenerate-token`, { method: "POST" }),
   notifications: () => request<NotificationItem[]>("/notifications"),
   createNotification: (title: string, body: string) => request<NotificationItem>("/notifications", { method: "POST", body: JSON.stringify({ title, body }) }),

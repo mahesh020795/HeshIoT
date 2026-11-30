@@ -23,8 +23,8 @@ void onOutputCommand(const char* channel, bool value, const char* payload) {
   outputState = value;
   Serial.print("Command payload: ");
   Serial.println(payload);
-  SparkIoT.virtualWrite("V3", outputState);
-  SparkIoT.ack("V3", outputState, "Generic adapter command applied");
+  SparkIoT.writeSignal("S3", outputState);
+  SparkIoT.ack("S3", outputState, "Generic adapter command applied");
 }
 
 void setup() {
@@ -45,7 +45,7 @@ void setup() {
   Serial.println(Ethernet.localIP());
 
   SparkIoT.begin(networkClient, BROKER_HOST, BROKER_PORT, SPARK_TENANT_ID, SPARK_DEVICE_ID, SPARK_DEVICE_TOKEN);
-  SparkIoT.onCommand("V3", onOutputCommand);
+  SparkIoT.onCommand("S3", onOutputCommand);
 }
 
 void loop() {
@@ -53,8 +53,8 @@ void loop() {
 
   if (millis() - lastTelemetryMs > 5000) {
     lastTelemetryMs = millis();
-    SparkIoT.virtualWrite("V0", 24.5, "C");
-    SparkIoT.virtualWrite("V1", 63, "%");
-    SparkIoT.virtualWrite("V3", outputState);
+    SparkIoT.writeSignal("S0", 24.5, "C");
+    SparkIoT.writeSignal("S1", 63, "%");
+    SparkIoT.writeSignal("S3", outputState);
   }
 }

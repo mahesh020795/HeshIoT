@@ -94,7 +94,9 @@ def ensure_runtime_indexes(bind: Engine) -> None:
 
 
 def init_db() -> None:
+    from app.core.signal_ids import migrate_signal_records
     from app.models import domain  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
     ensure_runtime_indexes(engine)
+    migrate_signal_records(engine)

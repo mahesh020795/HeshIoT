@@ -132,7 +132,7 @@ class DeviceTemplateRecord(Base):
     board: Mapped[str] = mapped_column(String(80), default="ESP32", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
     revision: Mapped[int] = mapped_column(Integer, default=1)
-    datastreams: Mapped[list] = mapped_column(JSON, default=list)
+    signals: Mapped[list] = mapped_column("datastreams", JSON, default=list)
     notifications: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
@@ -157,12 +157,19 @@ class Telemetry(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
     project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), nullable=False)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id"), nullable=False)
-    channel: Mapped[str] = mapped_column(String(120), nullable=False)
+    signal_id: Mapped[str] = mapped_column("channel", String(120), nullable=False)
     value: Mapped[dict] = mapped_column(JSON, nullable=False)
     unit: Mapped[str | None] = mapped_column(String(40), nullable=True)
     message_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     server_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class MonthlyTelemetryUsage(Base):
+    __tablename__ = "monthly_telemetry_usage"
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    accepted: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class AlertRule(Base):
@@ -171,12 +178,43 @@ class AlertRule(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
     project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), nullable=False)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id"), nullable=False)
-    channel: Mapped[str] = mapped_column(String(120), nullable=False)
+    signal_id: Mapped[str] = mapped_column("channel", String(120), nullable=False)
     operator: Mapped[str] = mapped_column(String(8), nullable=False)
     threshold: Mapped[float] = mapped_column(Float, nullable=False)
     cooldown_seconds: Mapped[int] = mapped_column(Integer, default=300)
     last_triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class TemplateAlertState(Base):
+    __tablename__ = "template_alert_states"
+    template_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    rule_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    last_value: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(40))
+    delivery_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TemplateAlertDelivery(Base):
+    __tablename__ = "template_alert_deliveries"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    template_id: Mapped[str] = mapped_column(String(36))
+    rule_id: Mapped[str] = mapped_column(String(100))
+    device_id: Mapped[str] = mapped_column(String(36))
+    revision: Mapped[int] = mapped_column(Integer)
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    user_id: Mapped[str] = mapped_column(String(36))
+    notification_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    channel: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(160))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(24), index=True, default="pending")
+    triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Notification(Base):
@@ -207,7 +245,7 @@ class Schedule(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
     project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), nullable=False)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id"), nullable=False)
-    channel: Mapped[str] = mapped_column(String(120), nullable=False)
+    signal_id: Mapped[str] = mapped_column("channel", String(120), nullable=False)
     command_value: Mapped[dict] = mapped_column(JSON, nullable=False)
     timezone: Mapped[str] = mapped_column(String(80), default="Asia/Kuala_Lumpur")
     time_of_day: Mapped[str] = mapped_column(String(8), nullable=False)
@@ -220,7 +258,7 @@ class CommandLog(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
     device_id: Mapped[str] = mapped_column(String(36), ForeignKey("devices.id"), nullable=False)
-    channel: Mapped[str] = mapped_column(String(120), nullable=False)
+    signal_id: Mapped[str] = mapped_column("channel", String(120), nullable=False)
     value: Mapped[dict] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(40), default="queued")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

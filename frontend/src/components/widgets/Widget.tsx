@@ -1,11 +1,14 @@
 import * as echarts from "echarts";
-import { Battery, CalendarDays, Camera, Circle, Clock, Droplets, Gauge, MapPinned, PlugZap, Power, Radio, Send, Shield, Signal, SlidersHorizontal, Sparkles, Thermometer, ToggleLeft, Zap } from "lucide-react";
+import { Battery, CalendarDays, Camera, Check, Circle, Clock, Droplets, Gauge, MapPinned, PlugZap, Power, Radio, Send, Shield, Signal, SlidersHorizontal, Sparkles, Thermometer, ToggleLeft, Zap } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
+import markerUrl from "leaflet/dist/images/marker-icon.png";
 import { api } from "../../lib/api";
 import type { Device, Telemetry, WidgetConfig } from "../../lib/types";
 import { levelPercent, levelStatus, levelStatusLabel, numericWidgetValue } from "./levelWidgets";
+
+const chartTextStyle = { fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', fontWeight: 500 };
 
 const WEEK_DAYS = [
   { key: "monday", short: "M", label: "Monday" },
@@ -21,13 +24,13 @@ function asValueRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null ? value as Record<string, unknown> : undefined;
 }
 
-export function Widget({ config, reading, devices, onCommand }: { config: WidgetConfig; reading?: Telemetry; devices: Device[]; onCommand?: (config: WidgetConfig, value: unknown) => void }) {
+export function Widget({ config, reading, devices, onCommand, historyMode }: { config: WidgetConfig; reading?: Telemetry; devices: Device[]; onCommand?: (config: WidgetConfig, value: unknown) => void; historyMode?: "account" | "demo" }) {
   const value = reading?.value;
   const valueRecord = asValueRecord(value);
   const raw = valueRecord && "raw" in valueRecord ? valueRecord.raw : value;
   const device = devices.find((item) => item.id === config.deviceId);
-  if (config.type === "gauge" || config.type === "meter") return <GaugeWidget config={config} value={Number(raw ?? 0)} />;
-  if (config.type === "chart") return <ChartWidget config={config} value={Number(raw ?? 0)} />;
+  if (config.type === "gauge" || config.type === "meter") return <GaugeWidget config={config} value={telemetryNumber(raw)} />;
+  if (config.type === "chart") return <ChartWidget key={JSON.stringify([historyMode, config.deviceId, config.signal_id])} config={config} reading={reading} historyMode={historyMode} />;
   if (config.type === "gps") return <MapWidget config={config} value={value} />;
   if (config.type === "camera") return <CameraWidget config={config} value={value} />;
   if (config.type === "schedule") return <ScheduleWidget config={config} value={value} onCommand={onCommand} />;
@@ -39,16 +42,22 @@ export function Widget({ config, reading, devices, onCommand }: { config: Widget
   if (config.type === "switch") return <ControlWidget icon={<ToggleLeft />} config={config} device={device} value={Boolean(raw)} onCommand={onCommand} />;
   if (config.type === "push_button") return <ControlWidget icon={<Send />} config={config} device={device} value={false} onCommand={onCommand} />;
   if (config.type === "led") return <ValuePanel icon={<Circle />} config={config} value={raw ? "ON" : "OFF"} accent={raw ? "green" : "grey"} />;
-  if (config.type === "serial_lcd") return <ValuePanel icon={<Radio />} config={config} value={String(raw ?? "Waiting for serial data")} mono />;
-  if (config.type === "battery") return <ValuePanel icon={<Battery />} config={config} value={`${raw ?? 87}%`} />;
-  if (config.type === "signal") return <ValuePanel icon={<Radio />} config={config} value={`${raw ?? -64} dBm`} />;
+  if (config.type === "serial_lcd") return <ValuePanel icon={<Radio />} config={config} value={typeof raw === "object" && raw !== null ? JSON.stringify(raw) : String(raw ?? "Waiting for serial data")} mono />;
+  if (config.type === "battery") return <ValuePanel icon={<Battery />} config={config} value={raw == null ? "—" : `${raw}%`} />;
+  if (config.type === "signal") return <ValuePanel icon={<Radio />} config={config} value={raw == null ? "—" : `${raw} dBm`} />;
   if (config.type === "date" || config.type === "time" || config.type === "day") return <InputWidget config={config} value={raw} onCommand={onCommand} />;
   return <ValuePanel icon={<Power />} config={config} value={`${raw ?? "--"} ${config.unit ?? ""}`} />;
 }
 
-function GaugeWidget({ config, value }: { config: WidgetConfig; value: number }) {
+function GaugeWidget({ config, value }: { config: WidgetConfig; value: number | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
+  const [dialScale, setDialScale] = useState(1);
+  const min = config.min ?? 0;
+  const max = config.max ?? 100;
+  const unit = config.unit;
+  const accent = config.color ?? "#171b22";
+  const hasReading = value !== null;
 
   useEffect(() => {
     if (!ref.current) return;
@@ -61,42 +70,102 @@ function GaugeWidget({ config, value }: { config: WidgetConfig; value: number })
   }, []);
 
   useEffect(() => {
-    const min = config.min ?? 0;
-    const max = config.max ?? 100;
-    const accent = config.color ?? "#2563eb";
     chartRef.current?.setOption({
-      backgroundColor: "transparent",
+      textStyle: chartTextStyle,
       series: [{
         type: "gauge",
         min,
-        max,
+        max: max > min ? max : min + 1,
         startAngle: 215,
         endAngle: -35,
-        radius: "96%",
-        center: ["50%", "58%"],
-        progress: { show: true, width: 18, roundCap: true, itemStyle: { color: accent } },
-        axisLine: { roundCap: true, lineStyle: { width: 18, color: [[1, "#edf1f7"]] } },
-        axisTick: { distance: -26, length: 5, lineStyle: { color: "#c9d3e2", width: 1 } },
-        splitLine: { distance: -30, length: 12, lineStyle: { color: "#9aa6b8", width: 2 } },
-        axisLabel: { distance: -8, color: "#667085", fontSize: 10, fontWeight: 800 },
-        pointer: { show: true, length: "58%", width: 5, itemStyle: { color: "#111827" } },
-        anchor: { show: true, size: 12, itemStyle: { color: "#111827", borderColor: "#ffffff", borderWidth: 3 } },
-        detail: { formatter: `{value}${config.unit ?? ""}`, offsetCenter: [0, "42%"], color: "#111827", fontSize: 28, fontWeight: 900 },
+        radius: "84%",
+        center: ["50%", "57%"],
+        progress: { show: hasReading, width: 12 * dialScale, roundCap: true, itemStyle: { color: accent } },
+        axisLine: { roundCap: true, lineStyle: { width: 12 * dialScale, color: [[1, "#edf1f7"]] } },
+        axisTick: { distance: -19 * dialScale, length: 4 * dialScale, lineStyle: { color: "#b8c3d2", width: 1 } },
+        splitLine: { distance: -21 * dialScale, length: 7 * dialScale, lineStyle: { color: "#8794a6", width: 1 } },
+        axisLabel: { show: dialScale >= 0.7, distance: -6 * dialScale, color: "#555f6d", fontSize: Math.max(9, 10 * dialScale), fontWeight: 500 },
+        pointer: { show: hasReading, length: "53%", width: 4 * dialScale, itemStyle: { color: "#171b22" } },
+        anchor: { show: hasReading, size: 7 * dialScale, itemStyle: { color: "#171b22" } },
+        detail: { show: hasReading, formatter: () => value == null ? "—" : readingLabel(value, unit), offsetCenter: [0, "40%"], color: "#171b22", fontSize: Math.max(14, 22 * dialScale), fontWeight: 600 },
         title: { show: false },
-        data: [{ value }]
+        data: value == null ? [] : [{ value }]
       }]
     });
-  }, [config.color, config.max, config.min, config.unit, value]);
+  }, [accent, dialScale, hasReading, max, min, unit, value]);
 
-  useResizeSignal(ref, () => chartRef.current?.resize?.());
+  useResizeSignal(ref, () => {
+    const plot = ref.current;
+    if (!plot) return;
+    const size = Math.min(plot.clientWidth, plot.clientHeight);
+    if (size <= 0) return;
+    setDialScale(Math.max(0.4, Math.min(2.4, Math.round(size / 8) / 20)));
+    chartRef.current?.resize?.();
+  });
 
-  const isPressure = config.title.toLowerCase().includes("pressure");
-  return <article className={`widget spark-widget-card widget-${config.type}`}><WidgetHeader config={config} /><div className="widget-live-value"><span>Live value</span><strong>{value}{config.unit ?? ""}</strong></div><div className="chart gauge-chart" ref={ref} /><WidgetFooter config={config} value={isPressure ? "PRESSURE OPTIMAL & SYSTEM NOMINAL" : `${config.min ?? 0} - ${config.max ?? 100}${config.unit ? ` ${config.unit}` : ""}`} /></article>;
+  return (
+    <article className={`widget spark-widget-card widget-${config.type} widget-instrument${config.h <= 2 ? " widget-instrument-compact" : ""}`}>
+      <WidgetHeader config={config} />
+      <div className="widget-live-value"><span>{hasReading ? "Live value" : "No reading yet"}</span><strong data-widget-has-reading={hasReading}>{value == null ? "—" : readingLabel(value, unit)}</strong></div>
+      <div className="chart gauge-chart" ref={ref} aria-hidden="true" />
+      <WidgetFooter config={config} value={`${min} – ${max}${unit ? ` ${unit}` : ""}`} />
+    </article>
+  );
 }
 
-function ChartWidget({ config, value }: { config: WidgetConfig; value: number }) {
+function telemetryNumber(raw: unknown): number | null {
+  if (typeof raw !== "number" && (typeof raw !== "string" || raw.trim() === "")) return null;
+  return numericWidgetValue(raw);
+}
+
+function readingLabel(value: number, unit?: string | null) {
+  const label = unit === "C" || unit === "F" ? `°${unit}` : unit;
+  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(value)}${label === "%" ? "%" : label ? ` ${label}` : ""}`;
+}
+
+function ChartWidget({ config, reading, historyMode }: { config: WidgetConfig; reading?: Telemetry; historyMode?: "account" | "demo" }) {
   const ref = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
+  const [history, setHistory] = useState<Telemetry[]>([]);
+  const [liveSamples, setLiveSamples] = useState<Telemetry[]>([]);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const { deviceId, signal_id } = config;
+  useEffect(() => {
+    setHistory([]);
+    setHistoryError(false);
+    setHistoryLoading(Boolean(historyMode && deviceId));
+    if (!historyMode || !deviceId) return;
+    let active = true;
+    const fetchHistory = historyMode === "account" ? api.history : api.demoHistory;
+    void fetchHistory(deviceId, signal_id)
+      .then((rows) => { if (active) setHistory(rows); })
+      .catch(() => { if (active) setHistoryError(true); })
+      .finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; };
+  }, [deviceId, signal_id, historyMode]);
+
+  useEffect(() => {
+    if (!reading || reading.device_id !== deviceId || reading.signal_id !== signal_id) return;
+    setLiveSamples((samples) => [...samples.filter((sample) => sample.observed_at !== reading.observed_at), reading].slice(-200));
+  }, [reading, deviceId, signal_id]);
+
+  const points = useMemo(() => {
+    const samples = new Map<number, number>();
+    for (const sample of reading ? [...history, ...liveSamples, reading] : [...history, ...liveSamples]) {
+      if (sample.device_id !== deviceId || sample.signal_id !== signal_id) continue;
+      const timestamp = Date.parse(sample.observed_at);
+      const record = asValueRecord(sample.value);
+      const value = telemetryNumber(record && "raw" in record ? record.raw : sample.value);
+      if (Number.isFinite(timestamp) && value !== null) samples.set(timestamp, value);
+    }
+    return [...samples.entries()].sort(([a], [b]) => a - b).slice(-200);
+  }, [history, liveSamples, reading, deviceId, signal_id]);
+  const latestPoint = points[points.length - 1];
+  const value = latestPoint?.[1];
+  const hasPlot = points.length > 0;
+  const onlyTimestamp = points.length === 1 ? latestPoint[0] : undefined;
+  const timestamp = latestPoint ? (reading && Date.parse(reading.observed_at) === latestPoint[0] ? reading.observed_at : new Date(latestPoint[0]).toISOString()) : undefined;
 
   useEffect(() => {
     if (!ref.current) return;
@@ -106,31 +175,50 @@ function ChartWidget({ config, value }: { config: WidgetConfig; value: number })
       chart.dispose();
       chartRef.current = null;
     };
-  }, []);
+  }, [hasPlot]);
 
   useEffect(() => {
     chartRef.current?.setOption({
+      textStyle: chartTextStyle,
       backgroundColor: "transparent",
-      color: [config.color ?? "#2563eb"],
-      grid: { top: 20, left: 30, right: 12, bottom: 24 },
+      color: [config.color ?? "#171b22"],
+      grid: { top: 12, left: 42, right: 16, bottom: 24 },
       tooltip: { trigger: "axis" },
-      xAxis: { type: "category", boundaryGap: false, data: ["-5m", "-4m", "-3m", "-2m", "now"], axisLine: { lineStyle: { color: "#d8e0ec" } }, axisLabel: { color: "#667085", fontWeight: 700 } },
-      yAxis: { type: "value", splitLine: { lineStyle: { color: "#eef2f7" } }, axisLabel: { color: "#667085", fontWeight: 700 } },
+      xAxis: {
+        type: "time",
+        min: onlyTimestamp == null ? "dataMin" : onlyTimestamp - 60_000,
+        max: onlyTimestamp == null ? "dataMax" : onlyTimestamp + 60_000,
+        axisLine: { lineStyle: { color: "#d8e0ec" } },
+        axisLabel: { color: "#667085", hideOverlap: true }
+      },
+      yAxis: { type: "value", splitLine: { lineStyle: { color: "#eef2f7" } }, axisLabel: { color: "#667085", fontWeight: 500 } },
       series: [{
         type: "line",
-        smooth: true,
+        smooth: false,
         symbol: "circle",
         symbolSize: 7,
-        lineStyle: { width: 4 },
-        areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: "rgba(37,99,235,0.18)" }, { offset: 1, color: "rgba(37,99,235,0.02)" }] } },
-        data: [value - 2, value - 1, value, value + 1, value]
+        lineStyle: { width: 2.5 },
+        areaStyle: { opacity: 0.10 },
+        data: points
       }]
     });
-  }, [config.color, value]);
+  }, [config.color, hasPlot, onlyTimestamp, points]);
 
   useResizeSignal(ref, () => chartRef.current?.resize?.());
 
-  return <article className="widget spark-widget-card widget-chart"><WidgetHeader config={config} /><div className="widget-live-value compact"><span>Trend</span><strong>{value}{config.unit ?? ""}</strong></div><div className="chart" ref={ref} /><WidgetFooter config={config} value="5-point demo history" /></article>;
+  const count = `${points.length} ${points.length === 1 ? "reading" : "readings"}`;
+  const detail = historyLoading ? "Loading history…" : historyError ? hasPlot ? `${count} · saved history unavailable` : "History unavailable" : hasPlot ? count : "No reading yet";
+  return (
+    <article className={`widget spark-widget-card widget-chart widget-instrument${config.h <= 2 ? " widget-instrument-compact" : ""}`}>
+      <WidgetHeader config={config} />
+      <div className="widget-live-value compact">
+        <span>Latest reading</span>
+        <strong>{value == null ? "—" : readingLabel(value, config.unit)}</strong>
+      </div>
+      {hasPlot && <div className="chart" ref={ref} role="img" aria-label={`${config.title} history`} title={timestamp ? `Last recorded: ${new Date(timestamp).toLocaleString()}` : undefined} />}
+      <WidgetFooter config={config} value={detail} />
+    </article>
+  );
 }
 
 function MapWidget({ config, value }: { config: WidgetConfig; value: unknown }) {
@@ -145,7 +233,8 @@ function MapWidget({ config, value }: { config: WidgetConfig; value: unknown }) 
     const map = L.map(ref.current, { zoomControl: false }).setView([lat, lng], 14);
     mapRef.current = map;
     L.tileLayer(import.meta.env.VITE_MAP_TILE_URL ?? "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: import.meta.env.VITE_MAP_ATTRIBUTION ?? "OpenStreetMap" }).addTo(map);
-    L.marker([lat, lng]).addTo(map);
+    const marker = L.icon({ iconUrl: markerUrl, iconSize: [25, 41], iconAnchor: [12, 41] });
+    L.marker([lat, lng], { icon: marker }).addTo(map);
     return () => {
       map.remove();
       mapRef.current = null;
@@ -154,13 +243,13 @@ function MapWidget({ config, value }: { config: WidgetConfig; value: unknown }) 
 
   useResizeSignal(ref, () => mapRef.current?.invalidateSize?.());
 
-  return <article className="widget spark-widget-card widget-gps cockpit-media-widget"><WidgetHeader config={config} icon={<MapPinned size={16} />} /><div className="media-frame"><div className="map" ref={ref} /></div><WidgetFooter config={config} value="Click on map nodes to override solenoid output" label="SPATIAL MAP" /></article>;
+  return <article className="widget spark-widget-card widget-gps cockpit-media-widget"><WidgetHeader config={config} icon={<MapPinned size={16} />} /><div className="media-frame"><div className="map" ref={ref} /></div><WidgetFooter config={config} value="Reported device location" label="GPS" /></article>;
 }
 
 function CameraWidget({ config, value }: { config: WidgetConfig; value: unknown }) {
   const valueRecord = asValueRecord(value);
   const source = typeof valueRecord?.url === "string" ? valueRecord.url : "https://placehold.co/640x360?text=ESP32-CAM";
-  return <article className="widget spark-widget-card widget-camera cockpit-media-widget"><WidgetHeader config={config} icon={<Camera size={16} />} /><div className="media-frame camera-frame"><img className="camera" src={source} alt="Camera snapshot" /><span className="camera-live-badge">Video out</span></div><WidgetFooter config={config} value="Use PTZ overlays to shift simulated camera horizon" label="VIDEO OUT" /></article>;
+  return <article className="widget spark-widget-card widget-camera cockpit-media-widget"><WidgetHeader config={config} icon={<Camera size={16} />} /><div className="media-frame camera-frame"><img className="camera" src={source} alt="Camera snapshot" /></div><WidgetFooter config={config} value="Latest snapshot" label="CAMERA" /></article>;
 }
 
 function TankLevelWidget({ config, value }: { config: WidgetConfig; value: number | null }) {
@@ -324,6 +413,7 @@ function ScheduleWidget({ config, value, onCommand }: { config: WidgetConfig; va
               onClick={() => setSelectedTimeIndex(index)}
             >
               {formatScheduleTime(time)}
+              {selectedTimeIndex === index && <Check className="schedule-time-check" size={13} aria-hidden="true" />}
             </button>
           ))}
         </div>
@@ -335,7 +425,7 @@ function ScheduleWidget({ config, value, onCommand }: { config: WidgetConfig; va
           onChange={(event) => updateSelectedTime(event.target.value)}
         />
       </div>
-      <WidgetFooter config={config} value="bypasses schedule on rain" label="SMART TRIGGER" />
+      <WidgetFooter config={config} value="Scheduled times" />
     </article>
   );
 }
@@ -425,7 +515,7 @@ function EventMonitorWidget({ config, value }: { config: WidgetConfig; value: st
       <div className="event-console">
         {lines.map((line) => <span className={line.includes("WARN") ? "warn" : line.includes("INFO") ? "info" : "ok"} key={line}>{line}</span>)}
       </div>
-      <WidgetFooter config={config} value="systemlog" label="SYSLOG V8" />
+      <WidgetFooter config={config} value="systemlog" label="SYSLOG S8" />
     </article>
   );
 }
@@ -483,6 +573,7 @@ function InputWidget({ config, value, onCommand }: { config: WidgetConfig; value
                 onClick={() => updateValue(time)}
               >
                 {formatScheduleTime(time)}
+                {currentValue === time && <Check className="schedule-time-check" size={13} aria-hidden="true" />}
               </button>
             ))}
           </div>
@@ -525,7 +616,7 @@ function ControlWidget({ config, device, value, icon, onCommand }: { config: Wid
       onCommand(config, nextValue);
       return;
     }
-    if (device) void api.command(device.id, config.channel, nextValue);
+    if (device) void api.command(device.id, config.signal_id, nextValue);
   }
   const solenoid = config.title.toLowerCase().includes("solenoid");
   return <article className={`widget spark-widget-card control widget-${config.type}`}><WidgetHeader config={config} icon={solenoid ? <SlidersHorizontal /> : icon} /><div className="command-surface-label">{solenoid ? "Valve status" : "Command surface"}</div><button className={value ? "toggle on" : "toggle"} onClick={sendCommand}><span className="toggle-track"><span className="toggle-dot" /></span><span className="toggle-copy"><strong>{isPush ? "SEND" : value ? solenoid ? "OPEN (FLOW ENABLED)" : "ON" : solenoid ? "CLOSED (BLOCKED)" : "OFF"}</strong><small>{value ? "Command active" : "Ready to send"}</small></span></button><WidgetFooter config={config} value={solenoid ? "manual override" : device?.name ?? "Demo device"} /></article>;
@@ -585,13 +676,13 @@ function WidgetHeader({ config, icon }: { config: WidgetConfig; icon?: React.Rea
         <span>{config.title}</span>
         <small>{typeLabel}</small>
       </span>
-      <span className="channel-badge">{config.channel}{config.unit ? ` / ${config.unit}` : ""}</span>
+      <span className="channel-badge">{config.signal_id}{config.unit ? ` / ${config.unit}` : ""}</span>
     </header>
   );
 }
 
 function WidgetFooter({ config, value, label }: { config: WidgetConfig; value: string; label?: string }) {
-  return <footer className="widget-footer"><span>{label ?? config.channel}</span><small>{value}</small></footer>;
+  return <footer className="widget-footer"><span>{label ?? config.signal_id}</span><small>{value}</small></footer>;
 }
 
 function iconForWidget(config: WidgetConfig) {

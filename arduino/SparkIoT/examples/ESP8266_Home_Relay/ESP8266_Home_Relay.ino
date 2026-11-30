@@ -15,8 +15,8 @@ bool relayState = false;
 void onRelayCommand(const char* channel, bool value, const char* payload) {
   relayState = value;
   digitalWrite(LED_BUILTIN, relayState ? LOW : HIGH);
-  SparkIoT.virtualWrite("V0", relayState);
-  SparkIoT.ack("V0", relayState, "Relay command applied");
+  SparkIoT.writeSignal("S0", relayState);
+  SparkIoT.ack("S0", relayState, "Relay command applied");
 }
 
 void setup() {
@@ -25,7 +25,7 @@ void setup() {
   digitalWrite(LED_BUILTIN, HIGH);
 
   SparkIoT.begin(WIFI_SSID, WIFI_PASSWORD, BROKER_HOST, BROKER_PORT, SPARK_TENANT_ID, SPARK_DEVICE_ID, SPARK_DEVICE_TOKEN);
-  SparkIoT.onCommand("V0", onRelayCommand);
+  SparkIoT.onCommand("S0", onRelayCommand);
 }
 
 void loop() {
@@ -33,7 +33,7 @@ void loop() {
 
   if (millis() - lastTelemetryMs > 5000) {
     lastTelemetryMs = millis();
-    SparkIoT.virtualWrite("V1", 82, "%");
-    SparkIoT.virtualWrite("V2", "Closed");
+    SparkIoT.writeSignal("S1", 82, "%");
+    SparkIoT.writeSignal("S2", "Closed");
   }
 }

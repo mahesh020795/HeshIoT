@@ -68,7 +68,7 @@ def deliver_notification_pushes(db: Session, notification: Notification, setting
         except WebPushException as exc:
             if should_delete_subscription(exc):
                 db.delete(subscription)
-                db.commit()
+                db.flush()
                 logger.info("Removed expired Web Push subscription %s", subscription.id)
             else:
                 logger.warning("Web Push delivery failed for subscription %s: %s", subscription.id, exc)

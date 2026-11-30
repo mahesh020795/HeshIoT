@@ -37,7 +37,7 @@ def memory_session():
 
 
 def test_openapi_title_uses_hesh_iot_product_name():
-    assert fastapi_app.openapi()["info"]["title"] == "Hesh IoT API"
+    assert fastapi_app.openapi()["info"]["title"] == "HeshIoT API"
 
 
 def test_register_creates_unverified_user_email_token_and_onboarding_state():
@@ -162,7 +162,69 @@ def test_topic_helpers_create_spark_namespace():
     assert telemetry_topic("tenant-1", "device-1", "temperature") == "spark/v1/tenant-1/device-1/telemetry/temperature"
 
 
-def test_register_creates_pro_tenant_user_refresh_token_and_welcome_notification():
+def test_new_workspace_gets_the_competitive_free_plan(monkeypatch):
+    monkeypatch.setattr("app.api.routes.auth.send_email", lambda message: {"status": "sent"})
+    db = memory_session()
+    register(RegisterRequest(email="free@example.com", password="strongpassword123", full_name="Free Builder", tenant_name="Free Lab"), db)
+    tenant = db.scalar(select(Tenant).where(Tenant.name == "Free Lab"))
+    summary = usage(db, tenant.id)
+    assert (summary["plan_code"], summary["max_devices"], summary["message_quota_monthly"], summary["automation_limit"], summary["retention_days"]) == ("free", 5, 200_000, 5, 7)
+
+
+def test_free_workspace_cannot_create_a_sixth_active_schedule():
+    from app.api.routes.schedules import create_schedule
+    from fastapi import HTTPException
+
+    db = memory_session()
+    tenant = Tenant(id="free-tenant", name="Free", plan_code="free")
+    user = User(id="owner", tenant_id=tenant.id, email="owner@example.com", full_name="Owner", password_hash="unused")
+    project = Project(id="garden", tenant_id=tenant.id, name="Garden")
+    device = Device(id="node", tenant_id=tenant.id, project_id=project.id, name="Node", secret_hash="unused")
+    db.add_all([tenant, user, project, device])
+    db.commit()
+    payload = ScheduleCreate(project_id=project.id, device_id=device.id, signal_id="S0", value=True, time_of_day="09:00")
+    for _ in range(5):
+        create_schedule(payload, user, db)
+    with pytest.raises(HTTPException) as error:
+        create_schedule(payload, user, db)
+    assert error.value.detail["code"] == "plan_automation_limit"
+
+
+def test_monthly_telemetry_limit_rejects_new_reading_but_allows_retry(monkeypatch):
+    from dataclasses import replace
+    from app.services.plans import PLAN_CATALOG
+
+    monkeypatch.setitem(PLAN_CATALOG, "free", replace(PLAN_CATALOG["free"], message_quota_monthly=1))
+    db, user, project, _ = template_route_db()
+    db.get(Tenant, user.tenant_id).plan_code = "free"
+    device = Device(id="quota-node", tenant_id=user.tenant_id, project_id=project.id, name="Node", secret_hash=hash_secret("test-board-token"))
+    db.add(device)
+    db.commit()
+    def message(message_id):
+        return TelemetryIngestRequest(device_id=device.id, token="test-board-token", signal_id="S0", value=21, message_id=message_id)
+    first = ingest(db, user.tenant_id, message("first"))
+    assert ingest(db, user.tenant_id, message("first")).id == first.id
+    db.delete(first)
+    db.commit()
+    with pytest.raises(ValueError, match="monthly telemetry limit"):
+        ingest(db, user.tenant_id, message("second"))
+
+
+def test_retention_uses_the_workspace_plan(monkeypatch):
+    from datetime import timedelta
+    from app.worker import main as worker
+
+    db, user, project, _ = template_route_db()
+    db.get(Tenant, user.tenant_id).plan_code = "free"
+    device = Device(id="retention-node", tenant_id=user.tenant_id, project_id=project.id, name="Node", secret_hash="unused")
+    db.add(device)
+    db.add(Telemetry(tenant_id=user.tenant_id, project_id=project.id, device_id=device.id, signal_id="S0", value={"raw": 1}, observed_at=datetime.now(UTC) - timedelta(days=8)))
+    db.commit()
+    monkeypatch.setattr(worker, "SessionLocal", lambda: db)
+    assert worker.retention_once() == 1
+
+
+def test_register_creates_free_tenant_user_refresh_token_and_welcome_notification():
     db = memory_session()
 
     response = register(
@@ -177,7 +239,7 @@ def test_register_creates_pro_tenant_user_refresh_token_and_welcome_notification
 
     tenant = db.scalar(select(Tenant).where(Tenant.name == "Rectronx Lab"))
     assert tenant is not None
-    assert tenant.plan_code == "pro"
+    assert tenant.plan_code == "free"
     user = db.scalar(select(User).where(User.email == "mahesh@example.com"))
     assert user is not None
     assert user.tenant_id == tenant.id
@@ -188,8 +250,8 @@ def test_register_creates_pro_tenant_user_refresh_token_and_welcome_notification
     assert db.scalar(select(RefreshToken).where(RefreshToken.user_id == user.id)) is not None
     notification = db.scalar(select(Notification).where(Notification.tenant_id == tenant.id, Notification.user_id == user.id))
     assert notification is not None
-    assert notification.title == "Welcome to Hesh IoT"
-    assert "Hesh IoT workspace is ready" in notification.body
+    assert notification.title == "Welcome to HeshIoT"
+    assert "HeshIoT workspace is ready" in notification.body
 
 
 def test_usage_returns_free_plus_pro_enterprise_plan_metadata_and_legacy_starter_mapping():
@@ -216,9 +278,9 @@ def test_usage_returns_free_plus_pro_enterprise_plan_metadata_and_legacy_starter
     assert free_usage["plan_name"] == "Free"
     assert free_usage["monthly_price_rm"] == 0
     assert free_usage["max_projects"] == 1
-    assert free_usage["max_devices"] == 1
-    assert free_usage["message_quota_monthly"] == 40_000
-    assert free_usage["automation_limit"] == 0
+    assert free_usage["max_devices"] == 5
+    assert free_usage["message_quota_monthly"] == 200_000
+    assert free_usage["automation_limit"] == 5
     assert free_usage["retention_days"] == 7
     assert plus_usage["plan_code"] == "plus"
     assert plus_usage["plan_name"] == "Plus"
@@ -347,12 +409,12 @@ def test_email_messages_are_smtp_ready_without_exposing_hashes():
     )
 
     assert verification.to_email == "owner@example.com"
-    assert verification.subject == "Verify your Hesh IoT account"
-    assert "Welcome to Hesh IoT" in verification.text
+    assert verification.subject == "Verify your HeshIoT account"
+    assert "Welcome to HeshIoT" in verification.text
     assert "https://sparkiot.com/verify-email?token=verify-token-123" in verification.text
     assert "verify-token-123" in verification.text
     assert "token_hash" not in verification.text
-    assert reset.subject == "Reset your Hesh IoT password"
+    assert reset.subject == "Reset your HeshIoT password"
     assert "https://sparkiot.com/reset-password?token=reset-token-123" in reset.text
 
 
@@ -489,8 +551,8 @@ def test_account_command_persists_dashboard_input_as_latest_telemetry(monkeypatc
     db = Session()
     published = []
 
-    def fake_publish(tenant_id, device_id, channel, value):
-        published.append((tenant_id, device_id, channel, value))
+    def fake_publish(tenant_id, device_id, signal_id, value):
+        published.append((tenant_id, device_id, signal_id, value))
 
     monkeypatch.setattr("app.api.routes.devices.publish_command", fake_publish)
 
@@ -503,21 +565,56 @@ def test_account_command_persists_dashboard_input_as_latest_telemetry(monkeypatc
 
     response = send_command(
         device.id,
-        payload=CommandRequest(channel="V12", value={"days": ["mon", "wed"], "timeSlots": ["06:00", "18:00"]}),
+        payload=CommandRequest(signal_id="S12", value={"days": ["mon", "wed"], "timeSlots": ["06:00", "18:00"]}),
         user=user,
         db=db,
     )
 
-    latest = db.scalar(select(Telemetry).where(Telemetry.tenant_id == tenant.id, Telemetry.device_id == device.id, Telemetry.channel == "V12"))
+    latest = db.scalar(select(Telemetry).where(Telemetry.tenant_id == tenant.id, Telemetry.device_id == device.id, Telemetry.signal_id == "S12"))
     assert response["status"] == "published"
-    assert published == [(tenant.id, device.id, "V12", {"days": ["mon", "wed"], "timeSlots": ["06:00", "18:00"]})]
+    assert published == [(tenant.id, device.id, "S12", {"days": ["mon", "wed"], "timeSlots": ["06:00", "18:00"]})]
     assert latest is not None
     assert latest.project_id == project.id
-    assert latest.value == {"raw": {"days": ["mon", "wed"], "timeSlots": ["06:00", "18:00"]}}
+    assert latest.value == {"raw": {"days": ["mon", "wed"], "timeSlots": ["06:00", "18:00"]}, "origin": "dashboard_command"}
+
+
+def test_board_test_returns_the_id_sent_to_firmware(monkeypatch):
+    db, user, project, _ = template_route_db()
+    device = Device(id="board", tenant_id=user.tenant_id, project_id=project.id, name="Board", secret_hash="unused")
+    db.add(device)
+    db.commit()
+    published = []
+    monkeypatch.setattr("app.api.routes.devices.publish_command", lambda *args, **kwargs: published.append(kwargs.get("command_id")))
+    response = send_command(device.id, CommandRequest(signal_id="S0", value=True), user, db, track_ack=True)
+    assert response.get("command_id")
+    assert published == [response["command_id"]]
+    assert command_logs(device.id, user, db)[0]["command_id"] == response["command_id"]
+
+
+def test_tracked_ack_requires_the_device_credential_and_does_not_store_it(monkeypatch):
+    import json
+    from contextlib import nullcontext
+    from app.services.mqtt_bridge import MqttIngestionBridge
+
+    db, user, project, _ = template_route_db()
+    device = Device(id="board", tenant_id=user.tenant_id, project_id=project.id, name="Board", secret_hash=hash_secret("test-board-key"))
+    db.add(device)
+    db.commit()
+    monkeypatch.setattr("app.api.routes.devices.publish_command", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.services.mqtt_bridge.SessionLocal", lambda: nullcontext(db))
+    command = send_command(device.id, CommandRequest(signal_id="S0", value=True), user, db, track_ack=True)
+    topic = parse_topic(f"spark/v1/{user.tenant_id}/{device.id}/ack/S0")
+    payload = {"command_id": command["command_id"], "status": "ok", "value": True}
+    with pytest.raises(ValueError, match="authenticated outstanding command"):
+        MqttIngestionBridge._record_ack(topic, json.dumps(payload).encode())
+    with pytest.raises(ValueError, match="authenticated outstanding command"):
+        MqttIngestionBridge._record_ack(topic, json.dumps({**payload, "token": "test-board-key", "value": False}).encode())
+    ack = MqttIngestionBridge._record_ack(topic, json.dumps({**payload, "token": "test-board-key"}).encode())
+    assert ack["value"] == payload
 
 
 def test_parse_topic_accepts_valid_telemetry_topic():
-    assert parse_topic("spark/v1/tenant-1/device-1/telemetry/temperature") == {"version": "v1", "tenant_id": "tenant-1", "device_id": "device-1", "kind": "telemetry", "channel": "temperature"}
+    assert parse_topic("spark/v1/tenant-1/device-1/telemetry/temperature") == {"version": "v1", "tenant_id": "tenant-1", "device_id": "device-1", "kind": "telemetry", "signal_id": "temperature"}
 
 
 def test_command_topic_uses_command_namespace():
@@ -534,13 +631,13 @@ def test_normalize_gps_rejects_invalid_latitude():
 
 
 def test_mqtt_payload_builds_ingest_request_for_virtual_pin():
-    topic = parse_topic("spark/v1/demo-tenant/device-irrigation/telemetry/V0")
+    topic = parse_topic("spark/v1/demo-tenant/device-irrigation/telemetry/S0")
     payload = b'{"token":"spk_dev_irrigation_demo_9f3a","value":29.4,"unit":"C","message_id":"m-1"}'
 
     request = build_ingest_request(topic, payload)
 
     assert request.device_id == "device-irrigation"
-    assert request.channel == "V0"
+    assert request.signal_id == "S0"
     assert request.token == "spk_dev_irrigation_demo_9f3a"
     assert request.value == 29.4
     assert request.unit == "C"
@@ -548,7 +645,7 @@ def test_mqtt_payload_builds_ingest_request_for_virtual_pin():
 
 
 def test_mqtt_ack_payload_builds_command_log_fields():
-    topic = parse_topic("spark/v1/demo-tenant/device-irrigation/ack/V3")
+    topic = parse_topic("spark/v1/demo-tenant/device-irrigation/ack/S3")
     payload = b'{"status":"ok","value":true,"message":"Pump command applied"}'
 
     log_payload = build_ack_log_payload(topic, payload)
@@ -556,18 +653,18 @@ def test_mqtt_ack_payload_builds_command_log_fields():
     assert log_payload == {
         "tenant_id": "demo-tenant",
         "device_id": "device-irrigation",
-        "channel": "V3",
+        "signal_id": "S3",
         "status": "ack",
         "value": {"status": "ok", "value": True, "message": "Pump command applied"},
     }
 
 
 def test_normalize_virtual_pin_gps_payload_by_shape():
-    assert normalize_value("V5", {"lat": 3.139, "lng": 101.6869, "speed": 14}) == {"lat": 3.139, "lng": 101.6869, "speed": 14}
+    assert normalize_value("S5", {"lat": 3.139, "lng": 101.6869, "speed": 14}) == {"lat": 3.139, "lng": 101.6869, "speed": 14}
 
 
 def test_normalize_virtual_pin_camera_payload_by_shape():
-    assert normalize_value("V6", {"url": "https://example.com/cam.jpg"}) == {"url": "https://example.com/cam.jpg"}
+    assert normalize_value("S6", {"url": "https://example.com/cam.jpg"}) == {"url": "https://example.com/cam.jpg"}
 
 
 def test_telemetry_event_payload_unwraps_raw_values():
@@ -575,7 +672,7 @@ def test_telemetry_event_payload_unwraps_raw_values():
         id = "telemetry-1"
         project_id = "project-irrigation"
         device_id = "device-irrigation"
-        channel = "V0"
+        signal_id = "S0"
         value = {"raw": 30.2}
         unit = "C"
         observed_at = "2026-07-13T10:00:00Z"
@@ -624,18 +721,18 @@ def test_telemetry_ingest_is_idempotent_by_device_channel_and_message_id():
     db.add_all([tenant, project, device])
     db.commit()
 
-    first = ingest(db, tenant.id, TelemetryIngestRequest(device_id=device.id, token="device-token", channel="V0", value=29.4, unit="C", message_id="wifi-retry-1"))
-    second = ingest(db, tenant.id, TelemetryIngestRequest(device_id=device.id, token="device-token", channel="V0", value=99.9, unit="C", message_id="wifi-retry-1"))
-    other_channel = ingest(db, tenant.id, TelemetryIngestRequest(device_id=device.id, token="device-token", channel="V1", value=55, unit="%", message_id="wifi-retry-1"))
+    first = ingest(db, tenant.id, TelemetryIngestRequest(device_id=device.id, token="device-token", signal_id="S0", value=29.4, unit="C", message_id="wifi-retry-1"))
+    second = ingest(db, tenant.id, TelemetryIngestRequest(device_id=device.id, token="device-token", signal_id="S0", value=99.9, unit="C", message_id="wifi-retry-1"))
+    other_channel = ingest(db, tenant.id, TelemetryIngestRequest(device_id=device.id, token="device-token", signal_id="S1", value=55, unit="%", message_id="wifi-retry-1"))
 
-    rows = db.query(Telemetry).order_by(Telemetry.channel).all()
+    rows = db.query(Telemetry).order_by(Telemetry.signal_id).all()
 
     assert second.id == first.id
     assert second.value == {"raw": 29.4}
     assert other_channel.id != first.id
-    assert [(row.channel, row.message_id, row.value) for row in rows] == [
-        ("V0", "wifi-retry-1", {"raw": 29.4}),
-        ("V1", "wifi-retry-1", {"raw": 55}),
+    assert [(row.signal_id, row.message_id, row.value) for row in rows] == [
+        ("S0", "wifi-retry-1", {"raw": 29.4}),
+        ("S1", "wifi-retry-1", {"raw": 55}),
     ]
 
 
@@ -668,7 +765,7 @@ def test_runtime_index_upgrade_adds_retry_guard_to_existing_sqlite_database():
 def test_mqtt_protocol_documents_message_id_idempotency():
     docs = (ROOT / "docs" / "mqtt-protocol.md").read_text(encoding="utf-8")
 
-    assert "same tenant, device, channel, and `message_id`" in docs
+    assert "same tenant, device, signal ID, and `message_id`" in docs
     assert "without duplicating history rows or retriggering alert rules" in docs
     assert "reuse the same `message_id`" in docs
     assert "database-level unique retry guard" in docs
@@ -694,7 +791,7 @@ def test_demo_board_payload_exposes_safe_connection_details_and_latest_values():
 
     class Reading:
         device_id = "device-irrigation"
-        channel = "V0"
+        signal_id = "S0"
         value = {"raw": 31.5}
         unit = "C"
         observed_at = "2026-07-14T08:50:07Z"
@@ -711,22 +808,22 @@ def test_demo_board_payload_exposes_safe_connection_details_and_latest_values():
 
     assert payload["mqtt"]["host"] == "34.73.29.12"
     assert payload["mqtt"]["port"] == 1883
-    assert payload["devices"][0]["telemetry_topic"] == "spark/v1/demo-tenant/device-irrigation/telemetry/{channel}"
-    assert payload["latest"]["device-irrigation:V0"]["value"] == 31.5
+    assert payload["devices"][0]["telemetry_topic"] == "spark/v1/demo-tenant/device-irrigation/telemetry/{signal_id}"
+    assert payload["latest"]["device-irrigation:S0"]["value"] == 31.5
 
 
 def test_demo_command_response_uses_command_namespace_and_raw_value():
     response = build_demo_command_response(
         tenant_id="demo-tenant",
         device_id="device-irrigation",
-        channel="V3",
+        signal_id="S3",
         value=True,
         status="published",
     )
 
     assert response == {
         "status": "published",
-        "topic": "spark/v1/demo-tenant/device-irrigation/command/V3",
+        "topic": "spark/v1/demo-tenant/device-irrigation/command/S3",
         "payload": {"value": True},
     }
 
@@ -737,12 +834,12 @@ def valid_template_payload() -> dict:
         "name": "Smart Irrigation",
         "board": "ESP32",
         "description": "Persistent template test",
-        "datastreams": [
-            {"id": "ds-temp", "name": "Temperature", "pin": "V0", "dataType": "float", "unit": "C", "min": 0, "max": 100, "color": "#2563eb"},
-            {"id": "ds-pump", "name": "Pump", "pin": "V1", "dataType": "boolean", "unit": "", "min": 0, "max": 1, "color": "#7c3aed"},
+        "signals": [
+            {"id": "ds-temp", "name": "Temperature", "signal_id": "S0", "dataType": "float", "unit": "C", "min": 0, "max": 100, "color": "#2563eb"},
+            {"id": "ds-pump", "name": "Pump", "signal_id": "S1", "dataType": "boolean", "unit": "", "min": 0, "max": 1, "color": "#7c3aed"},
         ],
         "notifications": [
-            {"id": "rule-temp", "name": "Temperature Alert", "datastreamId": "ds-temp", "operator": ">", "threshold": 80, "channel": "push", "cooldownMinutes": 15}
+            {"id": "rule-temp", "name": "Temperature Alert", "signalRecordId": "ds-temp", "operator": ">", "threshold": 80, "channel": "push", "cooldownMinutes": 15}
         ],
         "dashboard": {
             "id": "dashboard-1",
@@ -750,7 +847,7 @@ def valid_template_payload() -> dict:
             "name": "Smart Irrigation Dashboard",
             "revision": 1,
             "widgets": [
-                {"id": "w-temp", "type": "gauge", "title": "Temperature", "x": 0, "y": 0, "w": 4, "h": 3, "deviceId": "device-irrigation", "channel": "V0", "datastreamId": "ds-temp"}
+                {"id": "w-temp", "type": "gauge", "title": "Temperature", "x": 0, "y": 0, "w": 4, "h": 3, "deviceId": "device-irrigation", "signal_id": "S0", "signalRecordId": "ds-temp"}
             ],
         },
     }
@@ -760,32 +857,32 @@ def test_template_studio_update_accepts_professional_template_shape():
     payload = TemplateStudioUpdate(**valid_template_payload())
 
     assert payload.name == "Smart Irrigation"
-    assert payload.datastreams[0].pin == "V0"
+    assert payload.signals[0].signal_id == "S0"
     assert payload.dashboard.widgets[0]["type"] == "gauge"
 
 
 def test_template_studio_accepts_starter_professional_dashboard_size_and_widgets():
     payload = valid_template_payload()
-    payload["datastreams"].extend(
+    payload["signals"].extend(
         [
-            {"id": "ds-schedule", "name": "Irrigation Schedule", "pin": "V2", "dataType": "time", "unit": "AUTO", "color": "#f59e0b"},
-            {"id": "ds-power", "name": "Power Hub", "pin": "V3", "dataType": "float", "unit": "V", "min": 0, "max": 15, "color": "#2563eb"},
-            {"id": "ds-event", "name": "Event Monitor", "pin": "V4", "dataType": "string", "unit": "", "color": "#e11d48"},
+            {"id": "ds-schedule", "name": "Irrigation Schedule", "signal_id": "S2", "dataType": "time", "unit": "AUTO", "color": "#f59e0b"},
+            {"id": "ds-power", "name": "Power Hub", "signal_id": "S3", "dataType": "float", "unit": "V", "min": 0, "max": 15, "color": "#2563eb"},
+            {"id": "ds-event", "name": "Event Monitor", "signal_id": "S4", "dataType": "string", "unit": "", "color": "#e11d48"},
         ]
     )
     payload["dashboard"]["widgets"] = [
-        {"id": f"w-{index}", "type": "value", "title": f"Value {index}", "x": index % 12, "y": index, "w": 3, "h": 2, "deviceId": "device-irrigation", "channel": "V0", "datastreamId": "ds-temp"}
+        {"id": f"w-{index}", "type": "value", "title": f"Value {index}", "x": index % 12, "y": index, "w": 3, "h": 2, "deviceId": "device-irrigation", "signal_id": "S0", "signalRecordId": "ds-temp"}
         for index in range(15)
     ]
     payload["dashboard"]["widgets"][12]["type"] = "schedule"
-    payload["dashboard"]["widgets"][12]["channel"] = "V2"
-    payload["dashboard"]["widgets"][12]["datastreamId"] = "ds-schedule"
+    payload["dashboard"]["widgets"][12]["signal_id"] = "S2"
+    payload["dashboard"]["widgets"][12]["signalRecordId"] = "ds-schedule"
     payload["dashboard"]["widgets"][13]["type"] = "power_hub"
-    payload["dashboard"]["widgets"][13]["channel"] = "V3"
-    payload["dashboard"]["widgets"][13]["datastreamId"] = "ds-power"
+    payload["dashboard"]["widgets"][13]["signal_id"] = "S3"
+    payload["dashboard"]["widgets"][13]["signalRecordId"] = "ds-power"
     payload["dashboard"]["widgets"][14]["type"] = "event_monitor"
-    payload["dashboard"]["widgets"][14]["channel"] = "V4"
-    payload["dashboard"]["widgets"][14]["datastreamId"] = "ds-event"
+    payload["dashboard"]["widgets"][14]["signal_id"] = "S4"
+    payload["dashboard"]["widgets"][14]["signalRecordId"] = "ds-event"
 
     parsed = TemplateStudioUpdate(**payload)
 
@@ -797,16 +894,16 @@ def test_template_studio_accepts_starter_professional_dashboard_size_and_widgets
 
 def test_template_studio_accepts_time_and_configurable_schedule_widgets():
     payload = valid_template_payload()
-    payload["datastreams"].extend(
+    payload["signals"].extend(
         [
-            {"id": "ds-time", "name": "Pump Time", "pin": "V2", "dataType": "time", "unit": "", "color": "#2563eb"},
-            {"id": "ds-schedule", "name": "Irrigation Schedule", "pin": "V3", "dataType": "time", "unit": "AUTO", "color": "#2563eb"},
+            {"id": "ds-time", "name": "Pump Time", "signal_id": "S2", "dataType": "time", "unit": "", "color": "#2563eb"},
+            {"id": "ds-schedule", "name": "Irrigation Schedule", "signal_id": "S3", "dataType": "time", "unit": "AUTO", "color": "#2563eb"},
         ]
     )
     payload["dashboard"]["widgets"].extend(
         [
-            {"id": "w-time", "type": "time", "title": "Pump Time", "x": 3, "y": 0, "w": 3, "h": 2, "deviceId": "device-irrigation", "channel": "V2", "datastreamId": "ds-time"},
-            {"id": "w-schedule", "type": "schedule", "title": "Irrigation Schedule", "x": 6, "y": 0, "w": 3, "h": 3, "deviceId": "device-irrigation", "channel": "V3", "datastreamId": "ds-schedule", "days": ["mon", "wed", "fri"], "timeSlots": ["06:00", "12:00", "18:00"], "maxTimeSlots": 3},
+            {"id": "w-time", "type": "time", "title": "Pump Time", "x": 3, "y": 0, "w": 3, "h": 2, "deviceId": "device-irrigation", "signal_id": "S2", "signalRecordId": "ds-time"},
+            {"id": "w-schedule", "type": "schedule", "title": "Irrigation Schedule", "x": 6, "y": 0, "w": 3, "h": 3, "deviceId": "device-irrigation", "signal_id": "S3", "signalRecordId": "ds-schedule", "days": ["mon", "wed", "fri"], "timeSlots": ["06:00", "12:00", "18:00"], "maxTimeSlots": 3},
         ]
     )
 
@@ -820,9 +917,9 @@ def test_template_studio_accepts_time_and_configurable_schedule_widgets():
 
 def test_template_studio_rejects_invalid_schedule_widget_shape():
     payload = valid_template_payload()
-    payload["datastreams"].append({"id": "ds-schedule", "name": "Irrigation Schedule", "pin": "V2", "dataType": "time", "unit": "AUTO", "color": "#2563eb"})
+    payload["signals"].append({"id": "ds-schedule", "name": "Irrigation Schedule", "signal_id": "S2", "dataType": "time", "unit": "AUTO", "color": "#2563eb"})
     payload["dashboard"]["widgets"].append(
-        {"id": "w-schedule", "type": "schedule", "title": "Irrigation Schedule", "x": 3, "y": 0, "w": 3, "h": 3, "deviceId": "device-irrigation", "channel": "V2", "datastreamId": "ds-schedule", "days": ["monday"], "timeSlots": ["25:00"], "maxTimeSlots": 1}
+        {"id": "w-schedule", "type": "schedule", "title": "Irrigation Schedule", "x": 3, "y": 0, "w": 3, "h": 3, "deviceId": "device-irrigation", "signal_id": "S2", "signalRecordId": "ds-schedule", "days": ["monday"], "timeSlots": ["25:00"], "maxTimeSlots": 1}
     )
 
     with pytest.raises(ValueError) as exc:
@@ -833,24 +930,24 @@ def test_template_studio_rejects_invalid_schedule_widget_shape():
 
 def test_template_studio_rejects_duplicate_virtual_pins():
     payload = valid_template_payload()
-    payload["datastreams"][1]["pin"] = "V0"
+    payload["signals"][1]["signal_id"] = "S0"
 
     try:
         TemplateStudioUpdate(**payload)
     except ValueError as exc:
-        assert "Virtual pins must be unique" in str(exc)
+        assert "Signal IDs must be unique" in str(exc)
     else:
         raise AssertionError("expected duplicate virtual pins to fail")
 
 
 def test_template_studio_rejects_rule_for_unknown_datastream():
     payload = valid_template_payload()
-    payload["notifications"][0]["datastreamId"] = "missing-ds"
+    payload["notifications"][0]["signalRecordId"] = "missing-ds"
 
     try:
         TemplateStudioUpdate(**payload)
     except ValueError as exc:
-        assert "unknown datastream" in str(exc)
+        assert "unknown signal" in str(exc)
     else:
         raise AssertionError("expected invalid notification target to fail")
 
@@ -858,7 +955,7 @@ def test_template_studio_rejects_rule_for_unknown_datastream():
 def test_template_studio_rejects_more_than_current_widget_limit():
     payload = valid_template_payload()
     payload["dashboard"]["widgets"] = [
-        {"id": f"w-{index}", "type": "value", "title": f"Value {index}", "x": 0, "y": index, "w": 3, "h": 2, "deviceId": "device-irrigation", "channel": "V0"}
+        {"id": f"w-{index}", "type": "value", "title": f"Value {index}", "x": 0, "y": index, "w": 3, "h": 2, "deviceId": "device-irrigation", "signal_id": "S0"}
         for index in range(31)
     ]
 
@@ -906,7 +1003,7 @@ def test_account_template_routes_create_list_and_update_persistent_template():
     assert created["name"] == "Customer Irrigation"
     assert created["revision"] == 1
     assert created["dashboard"]["id"] == dashboard.id
-    assert created["datastreams"][0]["pin"] == "V0"
+    assert created["signals"][0]["signal_id"] == "S0"
 
     rows = list_templates(user=user, db=db)
     assert [row["id"] for row in rows] == [created["id"]]
@@ -919,14 +1016,61 @@ def test_account_template_routes_create_list_and_update_persistent_template():
     assert updated["name"] == "Customer Irrigation v2"
     assert updated["revision"] == 2
     assert updated["dashboard"]["revision"] == 2
-    assert db.get(DeviceTemplateRecord, created["id"]).datastreams[0]["pin"] == "V0"
+    assert db.get(DeviceTemplateRecord, created["id"]).signals[0]["signal_id"] == "S0"
+
+
+def test_saved_template_alert_fires_from_matching_device_telemetry():
+    from app.api.routes.templates import get_alert_status
+
+    db, user, project, dashboard = template_route_db()
+    device = Device(id="alert-node", tenant_id=user.tenant_id, project_id=project.id, name="Node", secret_hash=hash_secret("test-board-token"))
+    other = Device(id="other-node", tenant_id=user.tenant_id, project_id=project.id, name="Other", secret_hash=device.secret_hash)
+    db.add_all([device, other])
+    db.commit()
+    payload = account_template_payload(project.id, dashboard.id)
+    payload["notifications"] = [{"id": "hot-rule", "name": "Too hot", "signalRecordId": payload["signals"][0]["id"], "deviceId": device.id, "operator": ">", "threshold": 40, "channel": "in_app", "cooldownMinutes": 5}]
+    created = create_template(TemplateStudioUpdate(**payload), user=user, db=db)
+    ingest(db, user.tenant_id, TelemetryIngestRequest(device_id=other.id, token="test-board-token", signal_id="S0", value=50))
+    assert not get_alert_status(created["id"], user, db)
+    for value, expected in [(35, "not_matched"), (45, "in_app_sent"), (46, "cooldown")]:
+        ingest(db, user.tenant_id, TelemetryIngestRequest(device_id=device.id, token="test-board-token", signal_id="S0", value=value))
+        assert [row["status"] for row in get_alert_status(created["id"], user, db)] == [expected]
+    assert get_alert_status(created["id"], user, db)[0]["delivery_status"] == "in_app_sent"
+    notifications = db.scalars(select(Notification).where(Notification.user_id == user.id)).all()
+    assert [notice.title for notice in notifications] == ["Too hot"]
+
+
+def test_template_email_waits_for_worker_and_records_delivery(monkeypatch):
+    from app.api.routes.templates import get_alert_status
+    from app.services.alert_delivery import run_alert_deliveries_once
+
+    db, user, project, dashboard = template_route_db()
+    user.email_verified_at = datetime.now(UTC)
+    device = Device(id="alert-node", tenant_id=user.tenant_id, project_id=project.id, name="Node", secret_hash=hash_secret("test-board-token"))
+    db.add(device)
+    db.commit()
+    payload = account_template_payload(project.id, dashboard.id)
+    payload["notifications"] = [{"id": "hot-rule", "name": "Too hot", "signalRecordId": payload["signals"][0]["id"], "operator": ">", "threshold": 40, "channel": "email", "cooldownMinutes": 5}]
+    created = create_template(TemplateStudioUpdate(**payload), user=user, db=db)
+    received = []
+    def send(message):
+        received.append((message.to_email, message.subject))
+        return {"status": "sent"}
+    monkeypatch.setattr("app.services.alert_delivery.send_email", send)
+    ingest(db, user.tenant_id, TelemetryIngestRequest(device_id=device.id, token="test-board-token", signal_id="S0", value=45))
+    assert get_alert_status(created["id"], user, db)[0]["status"] == "delivery_queued"
+    assert not received
+    run_alert_deliveries_once(db)
+    run_alert_deliveries_once(db)
+    assert received == [(user.email, "Too hot")]
+    assert get_alert_status(created["id"], user, db)[0]["delivery_status"] == "email_sent"
 
 
 def test_account_template_route_saves_new_schedule_widget_and_time_datastream():
     db, user, project, dashboard = template_route_db()
     created = create_template(TemplateStudioUpdate(**account_template_payload(project.id, dashboard.id)), user=user, db=db)
     payload = account_template_payload(project.id, dashboard.id, revision=1)
-    payload["datastreams"].append({"id": "ds-schedule", "name": "Board Schedule", "pin": "V2", "dataType": "time", "unit": "", "color": "#2563eb"})
+    payload["signals"].append({"id": "ds-schedule", "name": "Board Schedule", "signal_id": "S2", "dataType": "time", "unit": "", "color": "#2563eb"})
     payload["dashboard"]["widgets"].append({
         "id": "w-schedule",
         "type": "schedule",
@@ -936,8 +1080,8 @@ def test_account_template_route_saves_new_schedule_widget_and_time_datastream():
         "w": 3,
         "h": 3,
         "deviceId": "device-irrigation",
-        "channel": "V2",
-        "datastreamId": "ds-schedule",
+        "signal_id": "S2",
+        "signalRecordId": "ds-schedule",
         "unit": "",
         "days": ["mon", "wed", "fri"],
         "timeSlots": ["06:00", "12:00", "18:00"],
@@ -947,7 +1091,7 @@ def test_account_template_route_saves_new_schedule_widget_and_time_datastream():
     updated = update_template(created["id"], TemplateStudioUpdate(**payload), user=user, db=db)
 
     assert updated["revision"] == 2
-    assert updated["datastreams"][-1]["dataType"] == "time"
+    assert updated["signals"][-1]["dataType"] == "time"
     assert updated["dashboard"]["widgets"][-1]["type"] == "schedule"
     assert updated["dashboard"]["widgets"][-1]["timeSlots"] == ["06:00", "12:00", "18:00"]
 
@@ -1002,8 +1146,8 @@ def test_account_device_command_logs_are_tenant_scoped_and_include_ack_entries()
     db.add_all([tenant, other_tenant, user, other_user, project, device])
     db.flush()
     db.add_all([
-        CommandLog(tenant_id=tenant.id, device_id=device.id, channel="V3", value={"raw": True}, status="published", created_at=datetime(2026, 7, 15, 8, 0, tzinfo=UTC)),
-        CommandLog(tenant_id=tenant.id, device_id=device.id, channel="V3", value={"status": "ok", "value": True, "message": "Pump command applied"}, status="ack", created_at=datetime(2026, 7, 15, 8, 1, tzinfo=UTC)),
+        CommandLog(tenant_id=tenant.id, device_id=device.id, signal_id="S3", value={"raw": True}, status="published", created_at=datetime(2026, 7, 15, 8, 0, tzinfo=UTC)),
+        CommandLog(tenant_id=tenant.id, device_id=device.id, signal_id="S3", value={"status": "ok", "value": True, "message": "Pump command applied"}, status="ack", created_at=datetime(2026, 7, 15, 8, 1, tzinfo=UTC)),
     ])
     db.commit()
 
@@ -1038,25 +1182,25 @@ def test_account_history_csv_export_is_tenant_scoped_and_json_safe():
     db.add_all([tenant, other_tenant, user, other_user, project, device, other_project, other_device])
     db.flush()
     db.add_all([
-        Telemetry(id="history-1", tenant_id=tenant.id, project_id=project.id, device_id=device.id, channel="V5", value={"raw": {"lat": 3.139, "lng": 101.6869, "speed": 14}}, unit=None, observed_at=datetime(2026, 7, 15, 8, 0, tzinfo=UTC), server_at=datetime(2026, 7, 15, 8, 0, 1, tzinfo=UTC)),
-        Telemetry(id="history-2", tenant_id=tenant.id, project_id=project.id, device_id=device.id, channel="V0", value={"raw": 29.4}, unit="C", observed_at=datetime(2026, 7, 15, 8, 1, tzinfo=UTC), server_at=datetime(2026, 7, 15, 8, 1, 1, tzinfo=UTC)),
-        Telemetry(id="history-other", tenant_id=other_tenant.id, project_id=other_project.id, device_id=other_device.id, channel="V5", value={"raw": {"lat": 1.0, "lng": 2.0}}, unit=None, observed_at=datetime(2026, 7, 15, 8, 2, tzinfo=UTC), server_at=datetime(2026, 7, 15, 8, 2, 1, tzinfo=UTC)),
+        Telemetry(id="history-1", tenant_id=tenant.id, project_id=project.id, device_id=device.id, signal_id="S5", value={"raw": {"lat": 3.139, "lng": 101.6869, "speed": 14}}, unit=None, observed_at=datetime(2026, 7, 15, 8, 0, tzinfo=UTC), server_at=datetime(2026, 7, 15, 8, 0, 1, tzinfo=UTC)),
+        Telemetry(id="history-2", tenant_id=tenant.id, project_id=project.id, device_id=device.id, signal_id="S0", value={"raw": 29.4}, unit="C", observed_at=datetime(2026, 7, 15, 8, 1, tzinfo=UTC), server_at=datetime(2026, 7, 15, 8, 1, 1, tzinfo=UTC)),
+        Telemetry(id="history-other", tenant_id=other_tenant.id, project_id=other_project.id, device_id=other_device.id, signal_id="S5", value={"raw": {"lat": 1.0, "lng": 2.0}}, unit=None, observed_at=datetime(2026, 7, 15, 8, 2, tzinfo=UTC), server_at=datetime(2026, 7, 15, 8, 2, 1, tzinfo=UTC)),
     ])
     db.commit()
 
-    response = history_csv(device.id, channel="V5", user=user, db=db)
+    response = history_csv(device.id, signal_id="S5", user=user, db=db)
     body = response.body.decode("utf-8")
 
     assert response.media_type == "text/csv; charset=utf-8"
-    assert response.headers["content-disposition"] == 'attachment; filename="spark-iot-device-history-V5-history.csv"'
-    assert "observed_at,server_at,device_id,channel,value,unit" in body
-    assert "device-history,V5," in body
+    assert response.headers["content-disposition"] == 'attachment; filename="spark-iot-device-history-S5-history.csv"'
+    assert "observed_at,server_at,device_id,signal_id,value,unit" in body
+    assert "device-history,S5," in body
     assert '""lat"":3.139' in body
     assert "device-history-other" not in body
     assert "history-other" not in body
 
     try:
-        history_csv(device.id, channel="V5", user=other_user, db=db)
+        history_csv(device.id, signal_id="S5", user=other_user, db=db)
     except Exception as exc:
         assert getattr(exc, "status_code", None) == 404
     else:
@@ -1080,17 +1224,17 @@ def test_threshold_alert_creates_notification_once_per_cooldown(monkeypatch):
     user = User(id="user-alert", tenant_id=tenant.id, email="alert@example.com", full_name="Alert User", password_hash=hash_secret("SparkDemo123!"))
     project = Project(id="project-alert", tenant_id=tenant.id, name="Alert Project")
     device = Device(id="device-alert", tenant_id=tenant.id, project_id=project.id, name="Alert Device", board="ESP32", secret_hash=hash_secret("device-token"))
-    rule = AlertRule(id="rule-alert", tenant_id=tenant.id, project_id=project.id, device_id=device.id, channel="V0", operator=">", threshold=80, cooldown_seconds=300)
+    rule = AlertRule(id="rule-alert", tenant_id=tenant.id, project_id=project.id, device_id=device.id, signal_id="S0", operator=">", threshold=80, cooldown_seconds=300)
     db.add_all([tenant, user, project, device, rule])
     db.commit()
 
-    evaluate_alerts(db, tenant.id, device.id, "V0", 82)
-    evaluate_alerts(db, tenant.id, device.id, "V0", 83)
+    evaluate_alerts(db, tenant.id, device.id, "S0", 82)
+    evaluate_alerts(db, tenant.id, device.id, "S0", 83)
     db.commit()
 
     notifications = db.query(Notification).all()
     assert len(notifications) == 1
-    assert notifications[0].body == "V0 is 82 > 80"
+    assert notifications[0].body == "S0 is 82 > 80"
     assert delivered == ["Alert triggered"]
     assert db.get(AlertRule, rule.id).last_triggered_at is not None
 
@@ -1127,7 +1271,7 @@ def test_schedule_create_accepts_day_time_command_shape():
     payload = ScheduleCreate(
         project_id="project-irrigation",
         device_id="device-irrigation",
-        channel="V3",
+        signal_id="S3",
         value=True,
         time_of_day="06:30",
         recurrence="mon,wed,fri",
@@ -1143,7 +1287,7 @@ def test_schedule_create_rejects_invalid_time_or_day():
         payload = {
             "project_id": "project-irrigation",
             "device_id": "device-irrigation",
-            "channel": "V3",
+            "signal_id": "S3",
             "value": True,
             "time_of_day": "06:30",
             "recurrence": "daily",
@@ -1164,8 +1308,8 @@ def test_due_schedule_worker_publishes_once_per_occurrence(monkeypatch):
     db = Session()
     published = []
 
-    def fake_publish(tenant_id, device_id, channel, value):
-        published.append((tenant_id, device_id, channel, value))
+    def fake_publish(tenant_id, device_id, signal_id, value):
+        published.append((tenant_id, device_id, signal_id, value))
 
     monkeypatch.setattr("app.services.schedules.publish_command", fake_publish)
 
@@ -1177,7 +1321,7 @@ def test_due_schedule_worker_publishes_once_per_occurrence(monkeypatch):
         tenant_id=tenant.id,
         project_id=project.id,
         device_id=device.id,
-        channel="V3",
+        signal_id="S3",
         command_value={"raw": True},
         time_of_day="06:30",
         recurrence="mon,wed,fri",
@@ -1193,7 +1337,7 @@ def test_due_schedule_worker_publishes_once_per_occurrence(monkeypatch):
     assert run_due_schedules_once(db, now) == 0
 
     logs = db.query(CommandLog).all()
-    assert published == [(tenant.id, device.id, "V3", True)]
+    assert published == [(tenant.id, device.id, "S3", True)]
     assert len(logs) == 1
     assert logs[0].status == "sched:schedule:202607150630"
     assert logs[0].value == {"raw": True}
@@ -1209,7 +1353,7 @@ def test_delete_schedule_removes_only_tenant_schedule():
         tenant_id=tenant.id,
         project_id="project-delete-schedule",
         device_id="device-delete-schedule",
-        channel="V3",
+        signal_id="S3",
         command_value={"raw": True},
         timezone="Asia/Kuala_Lumpur",
         time_of_day="06:00",
@@ -1220,7 +1364,7 @@ def test_delete_schedule_removes_only_tenant_schedule():
         tenant_id=other_tenant.id,
         project_id="project-other-schedule",
         device_id="device-other-schedule",
-        channel="V4",
+        signal_id="S4",
         command_value={"raw": False},
         timezone="Asia/Kuala_Lumpur",
         time_of_day="07:00",
@@ -1243,7 +1387,7 @@ def test_demo_history_payload_and_csv_unwrap_values_for_export():
     class Reading:
         id = "telemetry-1"
         device_id = "device-irrigation"
-        channel = "V7"
+        signal_id = "S7"
         value = {"raw": {"lat": 3.139, "lng": 101.6869, "speed": 14}}
         unit = None
         observed_at = "2026-07-15T03:10:00Z"
@@ -1253,6 +1397,6 @@ def test_demo_history_payload_and_csv_unwrap_values_for_export():
     csv_body = build_history_csv([Reading()])
 
     assert row["value"] == {"lat": 3.139, "lng": 101.6869, "speed": 14}
-    assert "observed_at,server_at,device_id,channel,value,unit" in csv_body
-    assert "device-irrigation,V7" in csv_body
+    assert "observed_at,server_at,device_id,signal_id,value,unit" in csv_body
+    assert "device-irrigation,S7" in csv_body
     assert '"{""lat"":3.139,""lng"":101.6869,""speed"":14}"' in csv_body

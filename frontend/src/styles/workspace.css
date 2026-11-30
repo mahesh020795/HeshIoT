@@ -1,0 +1,909 @@
+/* Workspace surfaces: Hesh orange for actions and identity; device colors for data. */
+:root {
+  --spark-control-hover: #f5f5f5;
+  --spark-control-selected: #ededed;
+  --spark-control-focus: #555555;
+  --spark-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --hesh-font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --hesh-type-page: clamp(1.3rem, 1.65vw, 1.65rem);
+  --hesh-type-section: clamp(1rem, 1.35vw, 1.25rem);
+  --hesh-type-body: 1rem;
+  --hesh-type-control: 0.875rem;
+  --hesh-type-label: 0.8125rem;
+  --hesh-type-meta: 0.75rem;
+  --hesh-weight-body: 400;
+  --hesh-weight-medium: 500;
+  --hesh-weight-control: 600;
+  --hesh-weight-heading: 650;
+  --hesh-weight-active-nav: 700;
+}
+
+.spark-ui {
+  --workspace-line: var(--spark-border);
+  --workspace-paper: #ffffff;
+  --workspace-canvas: var(--hesh-canvas);
+}
+
+.spark-ui .sidebar {
+  background: var(--workspace-paper);
+}
+
+.spark-ui .topbar.app-page-header,
+.spark-ui.dashboard-shell .dashboard-main .topbar.app-page-header {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--workspace-line);
+  border-radius: 0;
+  background: var(--workspace-paper);
+  box-shadow: none;
+}
+
+.spark-ui .app-page-header .product-header-grid.standard-header-grid,
+.spark-ui.dashboard-shell .dashboard-main .product-header-grid.dashboard-header-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.25rem;
+  padding: 0.9rem clamp(1rem, 2.2vw, 1.6rem);
+}
+
+.spark-ui .app-page-header .product-header-grid .cockpit-title-block {
+  flex: 1 1 18rem;
+  width: auto;
+}
+
+.spark-ui .app-page-header .standard-header-grid h1,
+.spark-ui.dashboard-shell .dashboard-main .dashboard-header-grid h1 {
+  margin: 0.4rem 0 0;
+  max-width: 100%;
+  font-size: clamp(1.35rem, 1.9vw, 1.85rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  text-wrap: pretty;
+}
+
+.workspace-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: var(--hesh-weight-control);
+  color: #565e69;
+}
+
+.workspace-context > span {
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid var(--hesh-accent-ink);
+  border-radius: 3px;
+}
+
+.spark-ui.dashboard-shell .dashboard-header-grid > .top-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex: 0 1 24rem;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.spark-ui .standard-header-grid > .top-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 1 15rem;
+  width: auto;
+  min-width: 0;
+}
+
+.spark-ui .standard-header-grid .top-actions .spark-select { width: 100%; }
+.spark-ui .standard-header-grid .top-actions .spark-select-trigger {
+  min-height: 44px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 10px;
+  padding: 0.5rem 0.8rem;
+  background: var(--workspace-paper);
+  color: var(--spark-text);
+  box-shadow: none;
+}
+
+.spark-ui.dashboard-shell .dashboard-header-grid .project-switcher {
+  flex: 1 1 11rem;
+  width: auto;
+  max-width: 15rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.spark-ui.dashboard-shell .dashboard-header-grid .project-switcher .spark-select-trigger,
+.spark-ui.dashboard-shell .dashboard-header-grid .dashboard-edit-action {
+  min-height: 44px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 10px;
+  padding: 0.5rem 0.8rem;
+  background: var(--workspace-paper);
+  color: #171b22;
+  box-shadow: none;
+}
+
+.spark-ui.dashboard-shell .dashboard-header-grid .dashboard-edit-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+}
+
+.spark-ui.dashboard-shell .dashboard-header-grid .dashboard-edit-action:hover {
+  border-color: var(--spark-border-strong);
+  background: var(--spark-control-hover);
+  color: var(--spark-text);
+}
+
+.spark-ui.dashboard-shell .dashboard-header-grid .project-switcher .spark-select-trigger:is(:hover, [aria-expanded="true"]),
+.spark-ui .standard-header-grid .top-actions .spark-select-trigger:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--spark-border-strong);
+  background: var(--spark-control-hover);
+}
+
+.spark-ui .project-switcher .spark-select-menu {
+  inset-inline: 0 auto;
+  width: max(100%, 14rem);
+  max-width: calc(100vw - 2rem);
+}
+
+.spark-ui .topbar .project-switcher .spark-select-option {
+  gap: 0.45rem;
+  font-size: var(--hesh-type-control);
+  font-weight: var(--hesh-weight-medium);
+  line-height: 1.3;
+}
+
+.spark-ui .topbar .project-switcher .spark-select-option.selected { font-weight: var(--hesh-weight-control); }
+
+.spark-ui .project-switcher .spark-select-option > span {
+  display: block;
+  overflow: hidden;
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.spark-ui.dashboard-shell .dashboard-main .dashboard-compact-header .dashboard-header-grid h1 {
+  margin: 0;
+  font-size: var(--hesh-type-page);
+}
+
+.spark-ui.dashboard-shell .dashboard-compact-header .dashboard-header-grid .project-switcher {
+  flex-basis: 8rem;
+}
+.spark-ui .project-switcher .spark-select-trigger strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--hesh-type-control);
+  font-weight: var(--hesh-weight-control);
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spark-ui .project-switcher .spark-select-trigger { gap: 0.5rem; }
+
+.dashboard-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.65rem;
+  margin-top: 0.35rem;
+  color: var(--spark-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.spark-ui.dashboard-shell .dashboard-meta .dashboard-connection-status:is(.online, .partial, .offline, .no-devices) {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.dashboard-meta .dashboard-connection-status:not(.no-devices) strong {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dashboard-meta .dashboard-connection-status.no-devices small { display: none; }
+
+.dashboard-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-meta-item::before {
+  content: "·";
+  color: var(--spark-muted);
+  margin-inline-end: 0.18rem;
+}
+
+.dashboard-header-details { position: relative; flex: none; }
+.dashboard-header-details summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--workspace-line);
+  border-radius: 10px;
+  background: var(--workspace-paper);
+  color: var(--spark-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.dashboard-header-details summary::-webkit-details-marker { display: none; }
+.dashboard-header-details summary:hover,
+.dashboard-header-details[open] summary { background: var(--spark-surface-muted); }
+.dashboard-header-details summary:focus-visible { outline: 2px solid var(--spark-control-focus); outline-offset: 2px; }
+
+.dashboard-header-details-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-end: 0;
+  z-index: 30;
+  display: grid;
+  gap: 0.15rem;
+  width: min(14rem, calc(100vw - 2rem));
+  padding: 0.3rem;
+  border: 1px solid var(--workspace-line);
+  border-radius: 10px;
+  background: var(--workspace-paper);
+  box-shadow: 0 8px 20px #11161f1a;
+}
+.dashboard-header-details-panel p {
+  margin: 0;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--workspace-line);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.dashboard-header-details-panel strong { display: block; color: var(--spark-text); }
+.spark-ui .dashboard-header-details-panel button {
+  justify-content: flex-start;
+  min-height: 40px;
+  padding: 0.45rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  text-align: start;
+}
+.spark-ui .dashboard-header-details-panel button:hover { background: var(--spark-surface-muted); }
+
+.spark-ui.dashboard-shell .dashboard-main .gemini-widget-canvas:not(.edit-mode) {
+  background: var(--workspace-canvas);
+  grid-auto-rows: minmax(50px, auto);
+  gap: clamp(0.4rem, 0.65vw, 0.6rem);
+  padding-block: 0.85rem;
+  padding-inline: clamp(0.625rem, 1.1vw, 0.875rem);
+}
+
+.spark-ui.dashboard-shell .dashboard-main .spark-widget-card {
+  border-color: var(--workspace-line);
+  border-radius: 11px;
+  background: var(--workspace-paper);
+  box-shadow: 0 2px 4px #1e293b09;
+}
+
+.spark-ui .spark-widget-card.widget-instrument {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: clamp(0.75rem, 1.4vw, 1.1rem);
+}
+.spark-ui .spark-widget-card.widget-instrument .chart {
+  flex: 1 1 auto;
+  height: clamp(6rem, 9vw, 7.5rem);
+  min-height: 6rem;
+  width: 100%;
+  max-width: none;
+}
+.spark-ui .builder-cell > .spark-widget-card.widget-instrument .chart {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+.spark-ui .spark-widget-card.widget-instrument-compact {
+  gap: 0.3rem;
+  padding: 0.6rem;
+}
+.spark-ui .spark-widget-card.widget-instrument-compact .chart {
+  flex: 1 1 auto;
+  height: 5.5rem;
+  min-height: 3.5rem;
+}
+.spark-ui .spark-widget-card.widget-instrument-compact .widget-live-value { padding: 0.25rem 0.45rem; margin: 0; min-height: 0; }
+.spark-ui .spark-widget-card.widget-instrument-compact .widget-footer { padding-block: 0.3rem 0; }
+.spark-ui .spark-widget-card.widget-instrument .widget-footer { margin-top: auto; }
+.spark-ui .builder-cell > .spark-widget-card.widget-instrument-compact .widget-header { min-height: 1.6rem; }
+.spark-ui .builder-cell > .spark-widget-card.widget-instrument-compact .widget-icon { width: 1.5rem; height: 1.5rem; }
+.spark-ui .builder-cell > .spark-widget-card.widget-instrument-compact .widget-footer { padding-top: 0.2rem; }
+.spark-ui .spark-widget-card.cockpit-media-widget {
+  display: flex;
+  flex-direction: column;
+}
+.spark-ui .spark-widget-card.cockpit-media-widget .media-frame {
+  flex: 1 1 auto;
+  min-height: 8rem;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.spark-ui .builder-cell > .spark-widget-card.cockpit-media-widget .media-frame { flex: 1 1 0; min-height: 0; }
+.spark-ui .spark-widget-card.cockpit-media-widget .media-frame :is(.map, .camera) {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.spark-ui .spark-widget-card.cockpit-media-widget .media-frame .camera { object-fit: contain; }
+.spark-ui .spark-widget-card .widget-reading-time { color: var(--spark-muted); font-size: 0.8rem; }
+.spark-ui.dashboard-shell .dashboard-main .gemini-widget-canvas:not(.edit-mode) > .grid-cell > .spark-widget-card { padding: clamp(0.85rem, 1.45vw, 1.15rem); }
+.spark-ui.dashboard-shell .dashboard-main .gemini-widget-canvas:not(.edit-mode) > .grid-cell > .widget-instrument { min-height: 11rem; }
+.spark-ui.dashboard-shell .dashboard-main .gemini-widget-canvas:not(.edit-mode) > .grid-cell > .widget-instrument-compact { min-height: 8rem; padding: 0.65rem; }
+@media (min-width: 1181px) {
+  .spark-ui.dashboard-shell .dashboard-main .gemini-widget-canvas:not(.edit-mode) > .grid-cell > :is(.widget-instrument, .cockpit-media-widget) {
+    height: 100%;
+  }
+}
+.spark-ui .spark-widget-card .widget-header {
+  grid-template-columns: 1.9rem minmax(0, 1fr) minmax(0, auto);
+  min-height: 2rem;
+  gap: 0.55rem;
+}
+.spark-ui .spark-widget-card .widget-icon { width: 1.9rem; height: 1.9rem; border-radius: 0.5rem; }
+.spark-ui .spark-widget-card .channel-badge { min-height: 1.5rem; padding-inline: 0.42rem; font-size: 0.69rem; font-weight: var(--hesh-weight-medium); }
+
+.spark-ui .studio-layout-workspace .wizard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 1rem;
+  box-shadow: none;
+}
+.spark-ui .studio.studio-fullscreen { z-index: 1000; }
+.spark-ui .studio-layout-workspace .wizard-title p,
+.spark-ui .studio-layout-workspace .wizard-stats > span:not(.save-state) { display: none; }
+.spark-ui .studio-layout-workspace .wizard-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.spark-ui .studio-layout-workspace .wizard-stats .save-state.saved {
+  background: transparent;
+  border-color: transparent;
+  color: var(--spark-muted);
+}
+.spark-ui .studio-layout-workspace .device-binding-panel.bound {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-block: 0.4rem;
+}
+
+.spark-ui.dashboard-shell .dashboard-main .widget-live-value {
+  padding: 0.42rem 0.65rem;
+  margin-block: 0.1rem;
+  border: 1px solid var(--workspace-line);
+  border-radius: 8px;
+  background: var(--workspace-paper);
+  box-shadow: none;
+}
+
+.spark-ui.dashboard-shell .dashboard-main .widget-live-value span {
+  color: #555f6d;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.spark-ui.dashboard-shell .dashboard-main .widget-live-value strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-ui .studio-system-workbench .builder-hero {
+  border-color: var(--workspace-line);
+  background: var(--workspace-paper);
+  box-shadow: none;
+}
+
+.spark-ui .studio-system-workbench .builder-toolbar {
+  flex-wrap: wrap;
+  background: var(--workspace-paper);
+  box-shadow: none;
+}
+
+.spark-ui :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--hesh-accent-ink);
+  outline-offset: 3px;
+}
+
+/* Shared shell and task surfaces across the workspace. */
+.spark-ui .standard-header-grid .top-actions:empty { display: none; }
+.spark-ui .sidebar nav { gap: 0.85rem; padding-block: 0.85rem; }
+
+.spark-ui .workspace-nav-group {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.spark-ui .workspace-nav-label {
+  margin: 0 0.7rem 0.2rem;
+  font-size: 0.7rem;
+  font-weight: var(--hesh-weight-control);
+  color: #555f6d;
+}
+
+.spark-ui .sidebar nav button {
+  min-height: 44px;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+}
+
+.spark-ui .sidebar nav .workspace-nav-icon {
+  display: grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 4px;
+}
+
+.spark-ui .sidebar nav button.active {
+  color: var(--hesh-ink);
+  background: transparent;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+.spark-ui .sidebar nav button.active .workspace-nav-icon {
+  color: var(--workspace-paper);
+  background: var(--hesh-ink);
+}
+
+.spark-ui :is(.panel, .studio-panel, .wizard-header, .library-toolbar, .history-controls, .live-connection-card, .live-topic-card, .live-values-panel, .command-monitor-panel) {
+  border-color: var(--workspace-line);
+  border-radius: 16px;
+  background: var(--workspace-paper);
+  box-shadow: 0 2px 4px #1e293b09;
+}
+
+.spark-ui :is(.history-hero, .launch-wizard-panel, .account-quickstart-card) {
+  border-color: var(--workspace-line);
+  background: var(--workspace-paper);
+  box-shadow: none;
+}
+
+.spark-ui .notification-inbox .panel-title {
+  flex-wrap: wrap;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--workspace-line);
+}
+
+.spark-ui .notification-inbox .panel-title p {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+}
+
+.spark-ui .connection-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--workspace-line);
+  border-inline-start: 4px solid #d94b22;
+  border-radius: 14px;
+  background: var(--workspace-paper);
+}
+
+.spark-ui .connection-guide-wide { grid-column: 1 / -1; }
+.spark-ui .connection-guide h2 { margin: 0.35rem 0; }
+.spark-ui .connection-guide p { margin: 0; max-width: 58ch; }
+.spark-ui .connection-guide-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* Presence is metadata. Keep color to the marker, not the surrounding surface. */
+.spark-ui.dashboard-shell .dashboard-connection-status:is(.online, .partial, .offline, .no-devices) {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0.8rem clamp(1rem, 3vw, 2rem);
+  max-width: none;
+  align-items: baseline;
+  gap: 0.55rem;
+  border: 0;
+  border-bottom: 1px solid var(--workspace-line);
+  border-radius: 0;
+  background: var(--workspace-paper);
+}
+
+.spark-ui.dashboard-shell .dashboard-connection-status > span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.65rem;
+}
+
+.spark-ui.dashboard-shell .dashboard-connection-status:is(.online, .partial, .offline, .no-devices) strong {
+  color: var(--spark-text);
+  font-size: 0.8rem;
+  font-weight: var(--hesh-weight-control);
+}
+
+.spark-ui.dashboard-shell .dashboard-connection-status small {
+  font-size: 0.8rem;
+  font-weight: var(--hesh-weight-medium);
+}
+
+.spark-ui.dashboard-shell .dashboard-connection-status:is(.online, .partial, .offline, .no-devices) .status-dot {
+  width: 7px;
+  height: 7px;
+  box-shadow: none;
+}
+
+.spark-ui .device-presence {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  justify-self: end;
+  gap: 0.45rem;
+  padding-block: 0.3rem;
+  color: var(--spark-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.spark-ui .device-presence > span {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.spark-ui .device-presence.online { color: var(--spark-text); }
+.spark-ui .device-presence.online > span { color: var(--hesh-online); background: currentColor; }
+
+.spark-ui .board-health-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--workspace-line);
+  border-radius: 14px;
+  background: var(--workspace-paper);
+}
+
+.spark-ui .board-health-item {
+  display: block;
+  padding: 0.8rem 1rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.spark-ui .board-health-item + .board-health-item { border-inline-start: 1px solid var(--workspace-line); }
+.spark-ui .board-health-item small { color: var(--spark-muted); text-transform: none; letter-spacing: 0; font-size: 0.8rem; font-weight: 600; }
+.spark-ui .board-health-item strong { font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
+
+.spark-ui .connection-proof-timeline {
+  background: var(--workspace-paper);
+  border: 1px solid var(--workspace-line);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.spark-ui .proof-steps { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.spark-ui .proof-step:is(.complete, .waiting) {
+  padding: 0.75rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.spark-ui .proof-step + .proof-step { border-block-start: 1px solid var(--workspace-line); }
+.spark-ui .proof-step:is(.complete, .waiting) > span {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--spark-muted);
+}
+.spark-ui .proof-step.complete > span { color: var(--hesh-online); }
+
+.spark-ui .settings-card .account-state .demo-sign-in {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--spark-border-strong);
+  border-radius: 10px;
+  background: var(--workspace-paper);
+  color: var(--spark-text);
+  box-shadow: none;
+  text-align: left;
+  font-weight: var(--hesh-weight-control);
+}
+.spark-ui .settings-card .account-state .demo-sign-in img { display: block; flex: 0 0 26px; }
+.spark-ui .settings-card .account-state .demo-sign-in:hover:not(:disabled) { background: var(--spark-action-soft); }
+
+@media (max-width: 900px) {
+  .spark-ui .board-health-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spark-ui .board-health-item:nth-child(odd) { border-inline-start: 0; }
+  .spark-ui .board-health-item:nth-child(n + 3) { border-block-start: 1px solid var(--workspace-line); }
+}
+
+[data-ui-mode="brand"] :is(.auth-card, .onboarding-card, .starter-hero, .starter-panel) {
+  border-color: #e5e5e5;
+  background: #ffffff;
+  box-shadow: 0 8px 28px #181e2b0e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spark-ui *, [data-ui-mode="brand"] * {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .spark-ui .standard-header-grid > .top-actions,
+  .spark-ui.dashboard-shell .dashboard-header-grid > .top-actions { width: 100%; flex-basis: 100%; }
+  .spark-ui.dashboard-shell .dashboard-header-grid .project-switcher { max-width: none; }
+}
+
+/* Shared hierarchy; keep the wordmark and technical text distinct. */
+.spark-ui .hesh-brand, [data-ui-mode="brand"] .hesh-brand { font-family: "Plus Jakarta Sans", var(--spark-font-sans); }
+.spark-ui,
+[data-ui-mode="brand"] {
+  font-family: var(--spark-font-sans);
+  font-size: var(--hesh-type-body);
+  font-weight: var(--hesh-weight-body);
+}
+.spark-ui.spark-ui .app-page-header h1,
+[data-ui-mode="brand"] :is(.auth-title, .verify-card h1, .starter-hero h1) {
+  font-size: var(--hesh-type-page);
+  font-weight: var(--hesh-weight-heading);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.spark-ui.spark-ui main :is(h2, h3),
+[data-ui-mode="brand"] :is(h2, h3) {
+  font-size: var(--hesh-type-section);
+  line-height: 1.28;
+  font-weight: var(--hesh-weight-heading);
+  letter-spacing: -0.015em;
+}
+.spark-ui.spark-ui :is(.sidebar nav button, .topbar button, .panel button, .studio button, .library-toolbar > button),
+[data-ui-mode="brand"] button {
+  font-size: var(--hesh-type-control);
+  font-weight: var(--hesh-weight-control);
+}
+.spark-ui.spark-ui .sidebar nav button.active { font-weight: var(--hesh-weight-active-nav); }
+.spark-ui.spark-ui :is(.panel p, .studio-section p, .support-hero p, .section-title p, .account-state > span) { font-weight: var(--hesh-weight-body); line-height: 1.5; }
+.spark-ui.spark-ui :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
+[data-ui-mode="brand"] :is(input, select, textarea) {
+  font-size: var(--hesh-type-control);
+  font-weight: var(--hesh-weight-body);
+}
+.spark-ui.spark-ui :is(label, legend),
+[data-ui-mode="brand"] label {
+  font-size: var(--hesh-type-label);
+  font-weight: var(--hesh-weight-control);
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.spark-ui.spark-ui :is(code, pre, .mono, .migration-textarea),
+[data-ui-mode="brand"] :is(code, pre, .mono) {
+  font-family: var(--hesh-font-mono);
+}
+.spark-ui.spark-ui .spark-widget-card .schedule-body label { font-size: var(--hesh-type-meta); }
+.spark-ui.spark-ui .spark-widget-card .schedule-times button {
+  font-size: var(--hesh-type-label);
+  font-weight: var(--hesh-weight-medium);
+}
+.spark-ui.spark-ui .spark-widget-card .schedule-times button[aria-pressed="true"] { font-weight: var(--hesh-weight-control); }
+.spark-ui.spark-ui :is(.section-kicker, .eyebrow, .widget-title-wrap small, .widget-footer > span) { font-weight: 600; letter-spacing: 0.055em; }
+.spark-ui.spark-ui .spark-widget-card .widget-title-wrap > span { font-size: 0.95rem; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
+.spark-ui.spark-ui .spark-widget-card .widget-live-value strong { font-size: clamp(1.12rem, 1.6vw, 1.4rem); font-weight: 650; }
+.spark-ui.spark-ui .spark-widget-card .value-display strong { font-size: clamp(1.3rem, 2.1vw, 1.85rem); font-weight: 650; }
+
+/* Scale chrome with the widget's slot instead of the page viewport. */
+.spark-ui .builder-cell { container: widget-slot / size; }
+.spark-ui .grid-cell { container: widget-slot / inline-size; }
+.spark-ui .builder-cell > .spark-widget-card { --widget-unit: clamp(12px, 6cqmin, 24px); }
+.spark-ui .grid-cell > .spark-widget-card { --widget-unit: clamp(12px, min(6cqw, var(--widget-height-font, 15px)), 24px); }
+
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card .widget-header {
+  grid-template-columns: calc(var(--widget-unit) * 1.85) minmax(0, 1fr) auto;
+  min-height: 0;
+  gap: calc(var(--widget-unit) * 0.45);
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card .widget-icon {
+  width: calc(var(--widget-unit) * 1.85);
+  height: calc(var(--widget-unit) * 1.85);
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card .widget-icon svg {
+  width: calc(var(--widget-unit) * 0.95);
+  height: calc(var(--widget-unit) * 0.95);
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card .widget-title-wrap > span {
+  font-size: var(--widget-unit);
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card :is(.widget-title-wrap small, .widget-live-value span, .value-display span, .channel-badge, .widget-footer span, .widget-footer small, .command-surface-label, .toggle-copy small) {
+  font-size: clamp(10px, calc(var(--widget-unit) * 0.69), 15px);
+  line-height: 1.25;
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card :is(.widget-live-value, .value-display) {
+  min-height: 0;
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card .widget-live-value {
+  padding: calc(var(--widget-unit) * 0.35) calc(var(--widget-unit) * 0.55);
+  margin-block: 0;
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card :is(.widget-live-value strong, .toggle-copy strong) {
+  font-size: clamp(16px, calc(var(--widget-unit) * 1.45), 36px);
+  line-height: 1.1;
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card :is(.value-display strong, .tank-level-copy strong) {
+  font-size: clamp(17px, calc(var(--widget-unit) * 1.7), 40px);
+  line-height: 1.12;
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card .widget-footer {
+  padding-top: calc(var(--widget-unit) * 0.35);
+}
+.spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card:is(.widget-gauge, .widget-meter).widget-instrument-compact .widget-live-value:has([data-widget-has-reading="true"]) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  padding: 0;
+  border: 0;
+}
+@container widget-slot (max-height: 270px) or (max-width: 220px) {
+  .spark-ui.spark-ui :is(.builder-cell, .grid-cell) > .spark-widget-card:is(.widget-gauge, .widget-meter) .widget-live-value:has([data-widget-has-reading="true"]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    padding: 0;
+    border: 0;
+  }
+}
+
+/* The shared workspace treatments win over older page-specific palettes. */
+:is(.spark-ui.spark-ui, [data-ui-mode="brand"][data-ui-mode="brand"]) :is(.primary, .template-open-button, .hesh-action-primary):not(:disabled) {
+  background: var(--spark-action);
+  border-color: var(--spark-action);
+  color: var(--hesh-ink);
+  box-shadow: none;
+  transform: none;
+}
+
+:is(.spark-ui.spark-ui, [data-ui-mode="brand"][data-ui-mode="brand"]) :is(.primary, .template-open-button, .hesh-action-primary):hover:not(:disabled) {
+  background: var(--spark-action-strong);
+  border-color: var(--spark-action-strong);
+  color: var(--hesh-ink);
+  box-shadow: none;
+}
+
+:is(.spark-ui.spark-ui, [data-ui-mode="brand"]) :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--hesh-ink);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.spark-ui.spark-ui :is(.hesh-badge, .template-board-badge, .design-system-badge, .channel-badge) {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  flex: 0 0 auto;
+  gap: 0.375rem;
+  min-height: 1.5rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--spark-border);
+  border-radius: 6px;
+  font-size: var(--hesh-type-meta);
+  font-weight: var(--hesh-weight-control);
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.spark-ui.spark-ui .hesh-badge:not([data-tone]),
+.spark-ui.spark-ui :is(.template-board-badge, .design-system-badge, .channel-badge) {
+  color: var(--spark-text-soft);
+  background: var(--spark-control-hover);
+}
+
+.spark-ui.spark-ui .hesh-badge[data-tone="brand"] {
+  color: var(--hesh-ink);
+  border-color: var(--spark-action);
+  background: var(--spark-action);
+}
+
+.spark-ui.spark-ui .hesh-badge[data-tone="unread"] {
+  color: var(--hesh-ink);
+  background: var(--spark-control-selected);
+}
+
+.spark-ui .hesh-badge[data-tone="unread"]::before {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.spark-ui.spark-ui .notification-inbox { gap: 0.75rem; }
+
+.spark-ui.spark-ui .notification-inbox .hesh-record {
+  background: var(--workspace-paper);
+  padding: 1rem;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--spark-radius-sm);
+  margin: 0;
+  opacity: 1;
+  min-width: 0;
+}
+
+.spark-ui .hesh-record .notification-head strong { font-weight: var(--hesh-weight-heading); }
+.spark-ui .hesh-record p { color: var(--spark-text-soft); margin: 0.4rem 0 0.65rem; overflow-wrap: anywhere; }
+.spark-ui .hesh-record .notification-footer { flex-wrap: wrap; }
+.spark-ui .hesh-record time { color: var(--spark-muted); font-size: var(--hesh-type-meta); }
+.spark-ui .hesh-record .notification-footer button { min-height: 44px; font-size: var(--hesh-type-control); }
+
+.spark-ui.spark-ui .current-plan-box,
+.spark-ui.spark-ui .plan-tier-card.active {
+  background: var(--workspace-paper);
+  border-color: var(--workspace-line);
+  box-shadow: none;
+}
+
+.spark-ui.spark-ui :is(.current-plan-box, .plan-tier-card) { border-radius: 20px; }
+.spark-ui.spark-ui .plan-tier-card.active { border-color: var(--spark-border-strong); }
+.spark-ui.spark-ui .current-plan-box strong { font-size: var(--hesh-type-section); letter-spacing: -0.015em; }
+.spark-ui.spark-ui .current-plan-box p { margin: 0.25rem 0 0; }
+
+.spark-ui.spark-ui :is(.section-kicker, .widget-title-wrap small, .widget-footer > span, .workspace-context, .history-controls label) {
+  color: var(--spark-muted);
+}
+
+.spark-ui.spark-ui :is(.panel-title, .history-controls, .device-card, .settings-card) > svg {
+  color: var(--spark-text-soft);
+}

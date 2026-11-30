@@ -21,6 +21,6 @@ void loop() {
 
   if (millis() - lastCameraMs > 10000) {
     lastCameraMs = millis();
-    SparkIoT.setCameraUrl("V0", "http://device.local/snapshot.jpg");
+    SparkIoT.setCameraUrl("S0", "http://device.local/snapshot.jpg");
   }
 }

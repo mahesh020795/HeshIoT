@@ -4,31 +4,40 @@ from typing import Any
 import paho.mqtt.client as mqtt
 
 from app.core.config import get_settings
+from app.core.signal_ids import canonical_signal_id
 
 
-def telemetry_topic(tenant_id: str, device_id: str, channel: str) -> str:
-    return f"spark/v1/{tenant_id}/{device_id}/telemetry/{channel}"
+def telemetry_topic(tenant_id: str, device_id: str, signal_id: str) -> str:
+    return f"spark/v1/{tenant_id}/{device_id}/telemetry/{canonical_signal_id(signal_id)}"
 
 
-def command_topic(tenant_id: str, device_id: str, channel: str) -> str:
-    return f"spark/v1/{tenant_id}/{device_id}/command/{channel}"
+def command_topic(tenant_id: str, device_id: str, signal_id: str) -> str:
+    return f"spark/v1/{tenant_id}/{device_id}/command/{canonical_signal_id(signal_id)}"
 
 
 def parse_topic(topic: str) -> dict[str, str]:
     parts = topic.split("/")
     if len(parts) != 6 or parts[0] != "spark" or parts[1] != "v1":
         raise ValueError("Invalid Spark IoT topic")
-    _, version, tenant_id, device_id, kind, channel = parts
+    _, version, tenant_id, device_id, kind, signal_id = parts
     if kind not in {"telemetry", "command", "ack", "status"}:
         raise ValueError("Invalid Spark IoT topic kind")
-    return {"version": version, "tenant_id": tenant_id, "device_id": device_id, "kind": kind, "channel": channel}
+    return {"version": version, "tenant_id": tenant_id, "device_id": device_id, "kind": kind, "signal_id": canonical_signal_id(signal_id)}
 
 
-def publish_command(tenant_id: str, device_id: str, channel: str, value: Any) -> None:
+def publish_command(tenant_id: str, device_id: str, signal_id: str, value: Any, *, command_id: str | None = None) -> None:
     settings = get_settings()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     if settings.mqtt_username:
         client.username_pw_set(settings.mqtt_username, settings.mqtt_password)
     client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=20)
-    client.publish(command_topic(tenant_id, device_id, channel), json.dumps({"value": value}), qos=1)
-    client.disconnect()
+    envelope = {"value": value, **({"command_id": command_id} if command_id else {})}
+    client.loop_start()
+    try:
+        result = client.publish(command_topic(tenant_id, device_id, signal_id), json.dumps(envelope, separators=(",", ":")), qos=1)
+        result.wait_for_publish(timeout=5)
+        if not result.is_published():
+            raise TimeoutError("MQTT broker did not acknowledge the publish")
+    finally:
+        client.disconnect()
+        client.loop_stop()

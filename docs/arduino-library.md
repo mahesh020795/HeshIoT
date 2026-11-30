@@ -1,6 +1,6 @@
 # SparkIoT Arduino Library
 
-SparkIoT Arduino Library v1.0.0 is the beginner-friendly board SDK for Hesh IoT. It gives ESP32, ESP8266, and Arduino `Client`-compatible network boards a Blynk-style virtual pin API while keeping the production MQTT protocol hidden inside the library.
+SparkIoT Arduino Library v1.0.0 is the board SDK for HeshIoT. It gives ESP32, ESP8266, and Arduino `Client`-compatible boards an API for sending signals such as `S0` while keeping MQTT setup inside the library.
 
 ## Supported boards in v1
 
@@ -57,20 +57,20 @@ const char* SPARK_DEVICE_TOKEN = "spk_dev_irrigation_demo_9f3a";
 
 void onPumpCommand(const char* channel, bool value, const char* payload) {
   digitalWrite(LED_BUILTIN, value ? LOW : HIGH);
-  SparkIoT.virtualWrite("V3", value);
-  SparkIoT.ack("V3", value, "Pump command applied");
+  SparkIoT.writeSignal("S3", value);
+  SparkIoT.ack("S3", value, "Pump command applied");
 }
 
 void setup() {
   Serial.begin(115200);
   pinMode(LED_BUILTIN, OUTPUT);
   SparkIoT.begin(WIFI_SSID, WIFI_PASSWORD, BROKER_HOST, BROKER_PORT, SPARK_TENANT_ID, SPARK_DEVICE_ID, SPARK_DEVICE_TOKEN);
-  SparkIoT.onCommand("V3", onPumpCommand);
+  SparkIoT.onCommand("S3", onPumpCommand);
 }
 
 void loop() {
   SparkIoT.run();
-  SparkIoT.virtualWrite("V0", 29.4, "C");
+  SparkIoT.writeSignal("S0", 29.4, "C");
   delay(5000);
 }
 ```
@@ -83,16 +83,16 @@ SparkIoT.begin(networkClient, mqttHost, mqttPort, tenantId, deviceId, token);
 SparkIoT.run();
 SparkIoT.connected();
 
-SparkIoT.virtualWrite("V0", 29.4, "C");
-SparkIoT.virtualWrite("V1", 63, "%");
-SparkIoT.virtualWrite("V2", true);
-SparkIoT.virtualWrite("V3", "Boot OK");
+SparkIoT.writeSignal("S0", 29.4, "C");
+SparkIoT.writeSignal("S1", 63, "%");
+SparkIoT.writeSignal("S2", true);
+SparkIoT.writeSignal("S3", "Boot OK");
 
-SparkIoT.setLocation("V5", 3.139, 101.6869, 14, 8);
-SparkIoT.setCameraUrl("V6", "http://device.local/snapshot.jpg");
+SparkIoT.setLocation("S5", 3.139, 101.6869, 14, 8);
+SparkIoT.setCameraUrl("S6", "http://device.local/snapshot.jpg");
 
-SparkIoT.onCommand("V3", onCommandCallback);
-SparkIoT.ack("V3", true, "Command applied");
+SparkIoT.onCommand("S3", onCommandCallback);
+SparkIoT.ack("S3", true, "Command applied");
 SparkIoT.publishStatus("online");
 
 Serial.println(SparkIoT.lastError());
@@ -105,10 +105,10 @@ String telemetry, camera URLs, and ACK messages are escaped before publishing, s
 
 Use this flow for a real ESP32/ESP8266 customer test:
 
-1. Create or select a Hesh IoT project.
+1. Create or select a HeshIoT project.
 2. Select the template and device.
 3. Open **Board Test**.
-4. Copy the MQTT host, tenant ID, device ID, device token and V pin topics into the generated Arduino sketch.
+4. Copy the MQTT host, tenant ID, device ID, device token and signal topics into the generated Arduino sketch.
 5. Upload the sketch.
 6. Watch for:
    - last telemetry from the board,
@@ -153,12 +153,12 @@ SparkIoT.begin(networkClient, BROKER_HOST, BROKER_PORT, SPARK_TENANT_ID, SPARK_D
 
 ## Protocol mapping
 
-The library publishes to the same Hesh IoT MQTT topics as the backend:
+The library publishes to the same HeshIoT MQTT topics as the backend:
 
 ```text
-spark/v1/{tenant_id}/{device_id}/telemetry/{channel}
-spark/v1/{tenant_id}/{device_id}/command/{channel}
-spark/v1/{tenant_id}/{device_id}/ack/{channel}
+spark/v1/{tenant_id}/{device_id}/telemetry/{signal_id}
+spark/v1/{tenant_id}/{device_id}/command/{signal_id}
+spark/v1/{tenant_id}/{device_id}/ack/{signal_id}
 ```
 
 It subscribes to:
@@ -184,5 +184,5 @@ ACK packets do not include the token because they are used as command-log confir
 - Use a domain and TLS before public customer use.
 - Do not use `localhost` from a real board. From ESP32/ESP8266, `localhost` means the board itself; use your VPS IP or MQTT domain, such as `mqtt.rectronx.com` for the current test server.
 - Do not hard-code production tokens in public repositories.
-- Rotate device tokens from the Hesh IoT device provisioning screen when a board is lost or shared.
-- Use the Code tab to generate the correct tenant, device, token, and virtual pin mappings from each customer template.
+- Rotate device tokens from the HeshIoT device provisioning screen when a board is lost or shared.
+- Use the Code tab to generate the correct tenant, device, token, and signal mappings from each customer template.

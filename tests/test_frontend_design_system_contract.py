@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP_CSS = ROOT / "frontend" / "src" / "styles" / "app.css"
 DESIGN_SYSTEM_CSS = ROOT / "frontend" / "src" / "styles" / "design-system.css"
+WORKSPACE_CSS = ROOT / "frontend" / "src" / "styles" / "workspace.css"
 TEMPLATE_STUDIO_PAGE = (
     ROOT / "frontend" / "src" / "pages" / "TemplateStudioPage.tsx"
 )
@@ -423,7 +424,7 @@ def test_hesh_product_ui_standard_v4_controls_dashboard_and_widget_rhythm():
     design_system = DESIGN_SYSTEM_CSS.read_text(encoding="utf-8")
 
     for expected in [
-        "Hesh IoT Product UI Standard v4",
+        "HeshIoT Product UI Standard v4",
         "--spark-font-page-title",
         "--spark-font-widget-title",
         "--spark-widget-min-h",
@@ -445,15 +446,15 @@ def test_hesh_product_ui_standard_v4_controls_dashboard_and_widget_rhythm():
 
 def test_hesh_v4_semantics_map_brand_actions_interactions_and_health():
     design_system = DESIGN_SYSTEM_CSS.read_text(encoding="utf-8")
+    workspace = WORKSPACE_CSS.read_text(encoding="utf-8")
 
     for expected in [
-        "--hesh-orange: #f25522",
-        "--hesh-ink: #121722",
-        "--hesh-cobalt: #2457f5",
-        "--hesh-online: #22a865",
-        "--hesh-canvas: #f7f6f2",
+        "--hesh-orange: #ff5a1f",
+        "--hesh-ink: #11161f",
+        "--hesh-online: #176849",
+        "--hesh-canvas: #f8f8f8",
         "--spark-bg: var(--hesh-canvas)",
-        "--spark-primary: var(--hesh-cobalt)",
+        "--spark-primary: var(--hesh-accent-ink)",
         "--spark-success: var(--hesh-online)",
         "--spark-control-height: 44px",
         "@media (prefers-reduced-motion: reduce)",
@@ -468,24 +469,11 @@ def test_hesh_v4_semantics_map_brand_actions_interactions_and_health():
         modeled_author_cascade_value(design_system, ".spark-ui .primary", "color")
         == "var(--hesh-ink)"
     )
-    assert (
-        modeled_author_cascade_value(
-            design_system, ".spark-ui .sidebar nav button.active", "background"
-        )
-        == "#edf2ff"
-    )
-    assert (
-        modeled_author_cascade_value(
-            design_system, ".spark-ui .sidebar nav button.active", "color"
-        )
-        == "var(--hesh-cobalt)"
-    )
-    assert (
-        modeled_author_cascade_value(
-            design_system, ".spark-ui button:focus-visible", "outline"
-        )
-        == "3px solid var(--hesh-cobalt)"
-    )
+    active_nav = rule_bodies_for_selector(workspace, ".spark-ui .sidebar nav button.active")
+    assert active_nav
+    assert "background: transparent;" in active_nav[-1]
+    assert "color: var(--hesh-ink);" in active_nav[-1]
+    assert ":focus-visible {\n  outline: 2px solid var(--hesh-ink);" in workspace
     assert (
         modeled_author_cascade_value(
             design_system, ".spark-ui .status-dot.online", "background"
@@ -563,7 +551,7 @@ def test_hesh_v4_specific_controls_cannot_override_action_focus_or_target_size()
             modeled_author_cascade_value(
                 author_css, f".spark-ui {selector}", "border-color"
             )
-            == "var(--hesh-cobalt) !important"
+            == "var(--spark-control-focus) !important"
         )
 
     for selector in [
@@ -582,7 +570,7 @@ def test_hesh_v4_specific_controls_cannot_override_action_focus_or_target_size()
             modeled_author_cascade_value(
                 author_css, f".spark-ui {selector}", "outline"
             )
-            == "3px solid var(--hesh-cobalt)"
+            in {"3px solid var(--hesh-accent-ink)", "3px solid var(--spark-control-focus)"}
         )
 
 
@@ -602,11 +590,11 @@ def test_hesh_v4_modeled_author_cascade_owns_select_focus():
     ]:
         assert (
             modeled_author_cascade_value(author_css, select_focus, "border-color")
-            == "var(--hesh-cobalt) !important"
+            == "var(--spark-control-focus) !important"
         )
         assert (
             modeled_author_cascade_value(author_css, select_focus, "outline")
-            == "3px solid var(--hesh-cobalt)"
+            == "3px solid var(--spark-control-focus)"
         )
         assert (
             modeled_author_cascade_value(author_css, select_focus, "outline-offset")
@@ -811,7 +799,7 @@ def test_hesh_v4_modeled_author_cascade_owns_selection():
         modeled_author_cascade_value(
             author_css, ".spark-ui .builder-cell.selected", "outline"
         )
-        == "3px solid color-mix(in srgb, var(--hesh-cobalt) 25%, transparent)"
+        == "3px solid color-mix(in srgb, var(--hesh-accent-ink) 25%, transparent)"
     )
     assert (
         modeled_author_cascade_value(
@@ -819,7 +807,7 @@ def test_hesh_v4_modeled_author_cascade_owns_selection():
             ".spark-ui .builder-cell.selected > .widget",
             "outline",
         )
-        == "2px solid var(--hesh-cobalt)"
+        == "2px solid var(--hesh-accent-ink)"
     )
 
 
@@ -829,11 +817,11 @@ def test_hesh_v4_modeled_author_cascade_owns_resize_handles():
     handle_after = ".spark-ui .react-grid-item > .react-resizable-handle::after"
     assert (
         modeled_author_cascade_value(author_css, handle_after, "border-right")
-        == "3px solid var(--hesh-cobalt) !important"
+        == "3px solid var(--hesh-accent-ink) !important"
     )
     assert (
         modeled_author_cascade_value(author_css, handle_after, "border-bottom")
-        == "3px solid var(--hesh-cobalt) !important"
+        == "3px solid var(--hesh-accent-ink) !important"
     )
     for selector in [
         ".spark-ui .react-grid-item > .react-resizable-handle-s::after",
@@ -841,7 +829,7 @@ def test_hesh_v4_modeled_author_cascade_owns_resize_handles():
     ]:
         assert (
             modeled_author_cascade_value(author_css, selector, "border-bottom")
-            == "3px solid var(--hesh-cobalt) !important"
+            == "3px solid var(--hesh-accent-ink) !important"
         )
     assert (
         modeled_author_cascade_value(
@@ -849,7 +837,7 @@ def test_hesh_v4_modeled_author_cascade_owns_resize_handles():
             ".spark-ui .react-grid-item > .react-resizable-handle-e::after",
             "border-right",
         )
-        == "3px solid var(--hesh-cobalt) !important"
+        == "3px solid var(--hesh-accent-ink) !important"
     )
 
 
@@ -886,8 +874,9 @@ def test_template_studio_canvas_label_does_not_claim_online_health_semantics():
     author_css = active_frontend_author_css()
     page = TEMPLATE_STUDIO_PAGE.read_text(encoding="utf-8")
 
-    assert 'className="pill mode-pill">Actual dashboard canvas' in page
-    assert 'className="pill online-pill">Actual dashboard canvas' not in page
+    builder_header = page.split('<div className="builder-hero">', 1)[1].split('<div className="builder-metrics">', 1)[0]
+    assert "<h3>Dashboard layout</h3>" in builder_header
+    assert "online-pill" not in builder_header
     assert (
         modeled_author_cascade_value(
             author_css, ".spark-ui .mode-pill", "background"

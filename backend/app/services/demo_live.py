@@ -16,7 +16,7 @@ def unwrap_telemetry_value(value: Any) -> Any:
 
 
 def reading_key(reading: Any) -> str:
-    return f"{reading.device_id}:{reading.channel}"
+    return f"{reading.device_id}:{reading.signal_id}"
 
 
 def build_latest_map(latest: Iterable[Any]) -> dict[str, dict[str, Any]]:
@@ -24,7 +24,7 @@ def build_latest_map(latest: Iterable[Any]) -> dict[str, dict[str, Any]]:
         reading_key(reading): {
             "id": getattr(reading, "id", reading_key(reading)),
             "device_id": reading.device_id,
-            "channel": reading.channel,
+            "signal_id": reading.signal_id,
             "value": unwrap_telemetry_value(reading.value),
             "unit": reading.unit,
             "observed_at": reading.observed_at,
@@ -58,8 +58,8 @@ def build_board_test_payload(
                 "board": device.board,
                 "is_online": device.is_online,
                 "last_seen_at": device.last_seen_at,
-                "telemetry_topic": telemetry_topic(tenant_id, device.id, "{channel}"),
-                "command_topic": command_topic(tenant_id, device.id, "{channel}"),
+                "telemetry_topic": telemetry_topic(tenant_id, device.id, "{signal_id}"),
+                "command_topic": command_topic(tenant_id, device.id, "{signal_id}"),
             }
             for device in devices
         ],
@@ -71,13 +71,13 @@ def build_demo_command_response(
     *,
     tenant_id: str,
     device_id: str,
-    channel: str,
+    signal_id: str,
     value: Any,
     status: str,
 ) -> dict[str, Any]:
     return {
         "status": status,
-        "topic": command_topic(tenant_id, device_id, channel),
+        "topic": command_topic(tenant_id, device_id, signal_id),
         "payload": {"value": value},
     }
 
@@ -85,7 +85,7 @@ def history_row_payload(record: Any) -> dict[str, Any]:
     return {
         "id": getattr(record, "id", reading_key(record)),
         "device_id": record.device_id,
-        "channel": record.channel,
+        "signal_id": record.signal_id,
         "value": unwrap_telemetry_value(record.value),
         "unit": record.unit,
         "observed_at": record.observed_at,
@@ -96,11 +96,11 @@ def history_row_payload(record: Any) -> dict[str, Any]:
 def build_history_csv(records: Iterable[Any]) -> str:
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["observed_at", "server_at", "device_id", "channel", "value", "unit"])
+    writer.writerow(["observed_at", "server_at", "device_id", "signal_id", "value", "unit"])
     for record in records:
         row = history_row_payload(record)
         value = row["value"]
         if isinstance(value, (dict, list)):
             value = json.dumps(value, separators=(",", ":"), sort_keys=True)
-        writer.writerow([row["observed_at"], row["server_at"], row["device_id"], row["channel"], value, row["unit"] or ""])
+        writer.writerow([row["observed_at"], row["server_at"], row["device_id"], row["signal_id"], value, row["unit"] or ""])
     return output.getvalue()
