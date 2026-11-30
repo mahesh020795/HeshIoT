@@ -94,6 +94,13 @@ def ensure_runtime_indexes(bind: Engine) -> None:
 
 
 def init_db() -> None:
+    if engine.dialect.name == "postgresql":
+        from app.migrations import require_current
+
+        require_current(engine)
+        return
+    if engine.dialect.name != "sqlite":
+        raise RuntimeError("HeshIoT supports PostgreSQL and local SQLite only.")
     from app.core.signal_ids import migrate_signal_records
     from app.models import domain  # noqa: F401
 

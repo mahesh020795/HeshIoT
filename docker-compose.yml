@@ -21,6 +21,18 @@ services:
     volumes:
       - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
+  migrate:
+    build: ./backend
+    command: ["python", "-m", "app.migrations"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build: ./backend
     read_only: true
@@ -33,8 +45,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       valkey:
         condition: service_started
       mosquitto:

@@ -24,13 +24,25 @@ services:
       interval: 2s
       timeout: 2s
       retries: 20
+  migrate:
+    profiles: [app]
+    build: ./backend
+    command: ["python", "-m", "app.migrations"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://bench:disposable-local-bench@postgres:5432/bench
+    depends_on:
+      postgres:
+        condition: service_healthy
   api:
     environment: *reliable
     depends_on:
       broker:
         condition: service_started
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
   worker:
     build: ./backend
     command: ["python", "-m", "app.worker.main"]
